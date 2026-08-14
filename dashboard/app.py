@@ -34,7 +34,6 @@ def get_eggs():
     for row in rows:
         egg = dict(row)
 
-        # Automatically calculate the current incubation day
         if (
             egg["date_inserted"] is not None
             and egg["development_status"] != "Empty"
@@ -62,15 +61,46 @@ def get_eggs():
 def dashboard():
     eggs = get_eggs()
 
-    chicken = [egg for egg in eggs if egg["egg_type"] == "Chicken"]
-    duck = [egg for egg in eggs if egg["egg_type"] == "Duck"]
-    goose = [egg for egg in eggs if egg["egg_type"] == "Goose"]
+    chicken = [
+        egg for egg in eggs
+        if egg["egg_type"] == "Chicken"
+    ]
+
+    duck = [
+        egg for egg in eggs
+        if egg["egg_type"] == "Duck"
+    ]
+
+    goose = [
+        egg for egg in eggs
+        if egg["egg_type"] == "Goose"
+    ]
+
+    active_eggs = sum(
+        1 for egg in eggs
+        if egg["development_status"] != "Empty"
+    )
+
+    flagged_eggs = sum(
+        1 for egg in eggs
+        if egg["removal_flag"] == 1
+    )
+
+    environment = {
+        "temperature": None,
+        "humidity": None,
+        "heater": "Not Connected",
+        "fan": "Not Connected"
+    }
 
     return render_template(
         "index.html",
         chicken=chicken,
         duck=duck,
-        goose=goose
+        goose=goose,
+        active_eggs=active_eggs,
+        flagged_eggs=flagged_eggs,
+        environment=environment
     )
 
 

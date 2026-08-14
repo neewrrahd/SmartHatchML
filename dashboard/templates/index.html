@@ -1,6 +1,8 @@
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
+
     <meta charset="UTF-8">
 
     <meta
@@ -8,71 +10,257 @@
         content="width=device-width, initial-scale=1.0"
     >
 
+    <!-- Temporary automatic refresh -->
+    <meta http-equiv="refresh" content="5">
+
     <title>SmartHatch Dashboard</title>
 
     <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
-            background-color: #f4f4f4;
+            background: #f4f6f8;
             margin: 0;
+            color: #222;
+        }
+
+        header {
+            background: white;
+            padding: 25px;
+            text-align: center;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 32px;
+        }
+
+        header p {
+            margin: 8px 0 0;
+            color: #666;
+        }
+
+        .container {
+            width: 96%;
+            max-width: 1600px;
+            margin: auto;
+        }
+
+        /* Monitoring cards */
+
+        .monitor-grid {
+            display: grid;
+            grid-template-columns:
+                repeat(auto-fit, minmax(180px, 1fr));
+
+            gap: 15px;
+            margin: 25px 0 35px;
+        }
+
+        .monitor-card {
+            background: white;
+            border-radius: 12px;
             padding: 20px;
+            box-shadow: 0 2px 7px rgba(0,0,0,0.10);
         }
 
-        h1 {
-            text-align: center;
+        .monitor-card h3 {
+            margin: 0 0 12px;
+            color: #555;
+            font-size: 15px;
         }
 
-        .subtitle {
-            text-align: center;
-            margin-bottom: 30px;
+        .monitor-value {
+            font-size: 27px;
+            font-weight: bold;
         }
+
+        .offline {
+            color: #888;
+            font-size: 18px;
+        }
+
+        .danger-value {
+            color: #d62828;
+        }
+
+        /* Egg trays */
 
         .tray {
-            margin-bottom: 35px;
+            margin-bottom: 40px;
+        }
+
+        .tray h2 {
+            margin-bottom: 15px;
         }
 
         .egg-grid {
             display: grid;
-            grid-template-columns: repeat(
-                auto-fit,
-                minmax(180px, 1fr)
-            );
+            grid-template-columns:
+                repeat(auto-fit, minmax(160px, 1fr));
+
             gap: 15px;
         }
 
         .egg-card {
             background: white;
-            border-radius: 10px;
-            padding: 15px;
-            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+            border-radius: 12px;
+            padding: 16px;
+            min-height: 180px;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.10);
+
+            border: 2px solid transparent;
         }
 
-        .flagged {
-            border: 2px solid red;
+        .egg-card h3 {
+            margin-top: 0;
+            font-size: 19px;
+        }
+
+        .egg-card p {
+            margin: 9px 0;
         }
 
         .empty {
-            opacity: 0.6;
+            opacity: 0.55;
+        }
+
+        .flagged {
+            border-color: #e00000;
+        }
+
+        .alert {
+            color: #e00000;
+            font-weight: bold;
         }
 
         .status {
             font-weight: bold;
         }
 
-        .alert {
-            color: red;
-            font-weight: bold;
+        footer {
+            text-align: center;
+            color: #888;
+            padding: 25px;
         }
+
     </style>
+
 </head>
+
 
 <body>
 
+<header>
+
     <h1>SmartHatch</h1>
 
-    <p class="subtitle">
+    <p>
         Intelligent Egg Incubation Monitoring System
     </p>
+
+</header>
+
+
+<div class="container">
+
+    <!-- SYSTEM MONITORING -->
+
+    <div class="monitor-grid">
+
+        <div class="monitor-card">
+
+            <h3>Temperature</h3>
+
+            {% if environment.temperature is not none %}
+
+                <div class="monitor-value">
+                    {{ environment.temperature }} °C
+                </div>
+
+            {% else %}
+
+                <div class="monitor-value offline">
+                    --
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="monitor-card">
+
+            <h3>Humidity</h3>
+
+            {% if environment.humidity is not none %}
+
+                <div class="monitor-value">
+                    {{ environment.humidity }} %
+                </div>
+
+            {% else %}
+
+                <div class="monitor-value offline">
+                    --
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
+        <div class="monitor-card">
+
+            <h3>Heater</h3>
+
+            <div class="monitor-value offline">
+                {{ environment.heater }}
+            </div>
+
+        </div>
+
+
+        <div class="monitor-card">
+
+            <h3>Fan</h3>
+
+            <div class="monitor-value offline">
+                {{ environment.fan }}
+            </div>
+
+        </div>
+
+
+        <div class="monitor-card">
+
+            <h3>Active Eggs</h3>
+
+            <div class="monitor-value">
+                {{ active_eggs }} / 30
+            </div>
+
+        </div>
+
+
+        <div class="monitor-card">
+
+            <h3>Flagged Eggs</h3>
+
+            <div class="monitor-value danger-value">
+                {{ flagged_eggs }}
+            </div>
+
+        </div>
+
+    </div>
 
 
     {% macro egg_card(egg) %}
@@ -80,7 +268,9 @@
         <div class="
             egg-card
             {% if egg.removal_flag %}flagged{% endif %}
-            {% if egg.development_status == 'Empty' %}empty{% endif %}
+            {% if egg.development_status == 'Empty' %}
+                empty
+            {% endif %}
         ">
 
             <h3>{{ egg.slot_id }}</h3>
@@ -96,20 +286,27 @@
             </p>
 
             <p>
+
                 <strong>Status:</strong>
+
                 <span class="status">
                     {{ egg.development_status }}
                 </span>
+
             </p>
 
             {% if egg.confidence is not none %}
 
                 <p>
+
                     <strong>Confidence:</strong>
+
                     {{ "%.2f"|format(egg.confidence) }}%
+
                 </p>
 
             {% endif %}
+
 
             {% if egg.removal_flag %}
 
@@ -123,6 +320,8 @@
 
     {% endmacro %}
 
+
+    <!-- CHICKEN -->
 
     <section class="tray">
 
@@ -141,6 +340,8 @@
     </section>
 
 
+    <!-- DUCK -->
+
     <section class="tray">
 
         <h2>Duck Eggs</h2>
@@ -158,6 +359,8 @@
     </section>
 
 
+    <!-- GOOSE -->
+
     <section class="tray">
 
         <h2>Goose Eggs</h2>
@@ -173,6 +376,16 @@
         </div>
 
     </section>
+
+</div>
+
+
+<footer>
+
+    SmartHatch Raspberry Pi Monitoring System
+
+</footer>
+
 
 </body>
 </html>
