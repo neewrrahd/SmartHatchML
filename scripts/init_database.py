@@ -24,6 +24,38 @@ def initialize_database():
     )
     """)
 
+    # Environmental monitoring table
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS environment (
+    id INTEGER PRIMARY KEY,
+    temperature REAL,
+    humidity REAL,
+    heater_status TEXT DEFAULT 'Not Connected',
+    fan_status TEXT DEFAULT 'Not Connected',
+    last_updated TEXT
+    )
+    """)
+
+    # Create the single environmental status row
+    cursor.execute("""
+    INSERT OR IGNORE INTO environment (
+    id,
+    temperature,
+    humidity,
+    heater_status,
+    fan_status,
+    last_updated
+    )
+    VALUES (
+    1,
+    NULL,
+    NULL,
+    'Not Connected',
+    'Not Connected',
+    NULL
+    )
+    """)
+
     # Create 30 permanent tray positions
     slots = []
 
