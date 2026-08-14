@@ -7,7 +7,7 @@ app = Flask(__name__)
 
 PROJECT_DIR = Path.home() / "SmartHatchML"
 DB_PATH = PROJECT_DIR / "metadata" / "smarthatch.db"
-
+ESP32_TIMEOUT_SECONDS = 15
 
 def get_eggs():
     conn = sqlite3.connect(DB_PATH)
@@ -74,13 +74,39 @@ def get_environment():
 
     conn.close()
 
-    if row is None:
+    if row is None or row["last_updated"] is None:
         return {
             "temperature": None,
             "humidity": None,
-            "heater": "Not Connected",
-            "fan": "Not Connected",
-            "last_updated": None
+            "heater": "Disconnected",
+            "fan": "Disconnected",
+            "last_updated": None,
+            "connected": False
+        }
+
+    try:
+        last_updated = datetime.fromisoformat(
+            row["last_updated"]
+        )
+
+        elapsed = datetime.now() - last_updated
+
+        connected = (
+            elapsed.total_seconds()
+            <= ESP32_TIMEOUT_SECONDS
+        )
+
+    except ValueError:
+        connected = False
+
+    if not connected:
+        return {
+            "temperature": None,
+            "humidity": None,
+            "heater": "Disconnected",
+            "fan": "Disconnected",
+            "last_updated": row["last_updated"],
+            "connected": False
         }
 
     return {
@@ -88,7 +114,8 @@ def get_environment():
         "humidity": row["humidity"],
         "heater": row["heater_status"],
         "fan": row["fan_status"],
-        "last_updated": row["last_updated"]
+        "last_updated": row["last_updated"],
+        "connected": True
     }
 
 

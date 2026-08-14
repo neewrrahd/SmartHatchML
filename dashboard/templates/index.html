@@ -89,6 +89,15 @@
             color: #d62828;
         }
 
+        /* Last environment update */
+
+        .last-update {
+            margin-top: -20px;
+            margin-bottom: 30px;
+            color: #777;
+            font-size: 14px;
+        }
+
         /* Egg trays */
 
         .tray {
@@ -175,6 +184,8 @@
 
     <div class="monitor-grid">
 
+        <!-- Temperature -->
+
         <div class="monitor-card">
 
             <h3>Temperature</h3>
@@ -195,6 +206,8 @@
 
         </div>
 
+
+        <!-- Humidity -->
 
         <div class="monitor-card">
 
@@ -217,6 +230,8 @@
         </div>
 
 
+        <!-- Heater -->
+
         <div class="monitor-card">
 
             <h3>Heater</h3>
@@ -227,6 +242,8 @@
 
         </div>
 
+
+        <!-- Fan -->
 
         <div class="monitor-card">
 
@@ -239,6 +256,8 @@
         </div>
 
 
+        <!-- Active eggs -->
+
         <div class="monitor-card">
 
             <h3>Active Eggs</h3>
@@ -249,6 +268,8 @@
 
         </div>
 
+
+        <!-- Flagged eggs -->
 
         <div class="monitor-card">
 
@@ -262,6 +283,27 @@
 
     </div>
 
+
+    <!-- LAST ENVIRONMENT UPDATE -->
+
+    <div class="last-update">
+
+        <strong>Last Environment Update:</strong>
+
+        {% if environment.last_updated %}
+
+            {{ environment.last_updated }}
+
+        {% else %}
+
+            No data received
+
+        {% endif %}
+
+    </div>
+
+
+    <!-- EGG CARD TEMPLATE -->
 
     {% macro egg_card(egg) %}
 
@@ -388,4 +430,5 @@
 
 
 </body>
+
 </html>
