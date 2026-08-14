@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>SmartHatch Dashboard</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f4f4f4;
+            margin: 0;
+            padding: 20px;
+        }
+
+        h1 {
+            text-align: center;
+        }
+
+        .subtitle {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+
+        .tray {
+            margin-bottom: 35px;
+        }
+
+        .egg-grid {
+            display: grid;
+            grid-template-columns: repeat(
+                auto-fit,
+                minmax(180px, 1fr)
+            );
+            gap: 15px;
+        }
+
+        .egg-card {
+            background: white;
+            border-radius: 10px;
+            padding: 15px;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.15);
+        }
+
+        .flagged {
+            border: 2px solid red;
+        }
+
+        .empty {
+            opacity: 0.6;
+        }
+
+        .status {
+            font-weight: bold;
+        }
+
+        .alert {
+            color: red;
+            font-weight: bold;
+        }
+    </style>
+</head>
+
+<body>
+
+    <h1>SmartHatch</h1>
+
+    <p class="subtitle">
+        Intelligent Egg Incubation Monitoring System
+    </p>
+
+
+    {% macro egg_card(egg) %}
+
+        <div class="
+            egg-card
+            {% if egg.removal_flag %}flagged{% endif %}
+            {% if egg.development_status == 'Empty' %}empty{% endif %}
+        ">
+
+            <h3>{{ egg.slot_id }}</h3>
+
+            <p>
+                <strong>Type:</strong>
+                {{ egg.egg_type }}
+            </p>
+
+            <p>
+                <strong>Day:</strong>
+                {{ egg.display_day }}
+            </p>
+
+            <p>
+                <strong>Status:</strong>
+                <span class="status">
+                    {{ egg.development_status }}
+                </span>
+            </p>
+
+            {% if egg.confidence is not none %}
+
+                <p>
+                    <strong>Confidence:</strong>
+                    {{ "%.2f"|format(egg.confidence) }}%
+                </p>
+
+            {% endif %}
+
+            {% if egg.removal_flag %}
+
+                <p class="alert">
+                    ⚠ Inspect / Remove
+                </p>
+
+            {% endif %}
+
+        </div>
+
+    {% endmacro %}
+
+
+    <section class="tray">
+
+        <h2>Chicken Eggs</h2>
+
+        <div class="egg-grid">
+
+            {% for egg in chicken %}
+
+                {{ egg_card(egg) }}
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <section class="tray">
+
+        <h2>Duck Eggs</h2>
+
+        <div class="egg-grid">
+
+            {% for egg in duck %}
+
+                {{ egg_card(egg) }}
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+
+    <section class="tray">
+
+        <h2>Goose Eggs</h2>
+
+        <div class="egg-grid">
+
+            {% for egg in goose %}
+
+                {{ egg_card(egg) }}
+
+            {% endfor %}
+
+        </div>
+
+    </section>
+
+</body>
+</html>
