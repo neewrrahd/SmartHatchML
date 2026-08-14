@@ -19,6 +19,9 @@ metadata/*.db
 metadata/*.db-shm
 metadata/*.db-wal
 
+#Local database backups
+metadata/backups/
+
 # Temporary files
 *.log
 *.tmp
