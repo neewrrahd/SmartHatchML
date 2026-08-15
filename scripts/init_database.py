@@ -1,124 +1,238 @@
 import sqlite3
 from pathlib import Path
 
-DB_PATH = Path.home() / "SmartHatchML" / "metadata" / "smarthatch.db"
+
+DB_PATH = (
+    Path.home()
+    / "SmartHatchML"
+    / "metadata"
+    / "smarthatch.db"
+)
 
 
 def initialize_database():
-    # Make sure metadata folder exists
-    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
+
+    # Make sure metadata directory exists.
+    DB_PATH.parent.mkdir(
+        parents=True,
+        exist_ok=True
+    )
 
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
 
-    # Main egg tracking table
+
+    # =========================================
+    # EGG TRACKING TABLE
+    # =========================================
+
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS eggs (
-        slot_id TEXT PRIMARY KEY,
-        egg_type TEXT NOT NULL,
-        date_inserted TEXT,
-        incubation_day INTEGER DEFAULT 0,
-        development_status TEXT DEFAULT 'Empty',
-        confidence REAL,
-        removal_flag INTEGER DEFAULT 0
-    )
+        CREATE TABLE IF NOT EXISTS eggs (
+            slot_id TEXT PRIMARY KEY,
+            egg_type TEXT NOT NULL,
+            date_inserted TEXT,
+            incubation_day INTEGER DEFAULT 0,
+            development_status TEXT DEFAULT 'Empty',
+            confidence REAL,
+            removal_flag INTEGER DEFAULT 0,
+            egg_session_id TEXT
+        )
     """)
 
-        # Machine-learning prediction history
+
+    # =========================================
+    # ML PREDICTION HISTORY
+    # =========================================
+
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS ml_predictions (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        slot_id TEXT NOT NULL,
-        prediction_type TEXT NOT NULL,
-        prediction TEXT NOT NULL,
-        confidence REAL,
-        model_name TEXT,
-        image_path TEXT,
-        created_at TEXT NOT NULL,
-        FOREIGN KEY (slot_id) REFERENCES eggs(slot_id)
-    )
+        CREATE TABLE IF NOT EXISTS ml_predictions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            slot_id TEXT NOT NULL,
+            egg_session_id TEXT,
+            prediction_type TEXT NOT NULL,
+            prediction TEXT NOT NULL,
+            confidence REAL,
+            model_name TEXT,
+            image_path TEXT,
+            created_at TEXT NOT NULL,
+
+            FOREIGN KEY (slot_id)
+            REFERENCES eggs(slot_id)
+        )
     """)
 
-    # Helps quickly retrieve the latest prediction for each egg slot
+
+    # Lookup by slot/type.
+
     cursor.execute("""
-    CREATE INDEX IF NOT EXISTS idx_ml_predictions_slot_type
-    ON ml_predictions (
-        slot_id,
-        prediction_type,
-        created_at
-    )
+        CREATE INDEX IF NOT EXISTS
+        idx_ml_predictions_slot_type
+
+        ON ml_predictions (
+            slot_id,
+            prediction_type,
+            created_at
+        )
     """)
 
-    # Environmental monitoring table
+
+    # Lookup by egg session/type.
+
     cursor.execute("""
-    CREATE TABLE IF NOT EXISTS environment (
-    id INTEGER PRIMARY KEY,
-    temperature REAL,
-    humidity REAL,
-    heater_status TEXT DEFAULT 'Not Connected',
-    fan_status TEXT DEFAULT 'Not Connected',
-    last_updated TEXT
-    )
+        CREATE INDEX IF NOT EXISTS
+        idx_ml_predictions_session_type
+
+        ON ml_predictions (
+            egg_session_id,
+            prediction_type,
+            created_at
+        )
     """)
 
-    # Create the single environmental status row
+
+    # =========================================
+    # ENVIRONMENT MONITORING
+    # =========================================
+
     cursor.execute("""
-    INSERT OR IGNORE INTO environment (
-    id,
-    temperature,
-    humidity,
-    heater_status,
-    fan_status,
-    last_updated
-    )
-    VALUES (
-    1,
-    NULL,
-    NULL,
-    'Not Connected',
-    'Not Connected',
-    NULL
-    )
+        CREATE TABLE IF NOT EXISTS environment (
+            id INTEGER PRIMARY KEY,
+            temperature REAL,
+            humidity REAL,
+            heater_status TEXT DEFAULT 'Not Connected',
+            fan_status TEXT DEFAULT 'Not Connected',
+            last_updated TEXT
+        )
     """)
 
-    # Create 30 permanent tray positions
+
+    cursor.execute("""
+        INSERT OR IGNORE INTO environment (
+            id,
+            temperature,
+            humidity,
+            heater_status,
+            fan_status,
+            last_updated
+        )
+
+        VALUES (
+            1,
+            NULL,
+            NULL,
+            'Not Connected',
+            'Not Connected',
+            NULL
+        )
+    """)
+
+
+    # =========================================
+    # 30 PERMANENT TRAY POSITIONS
+    # =========================================
+
     slots = []
 
-    for i in range(1, 11):
-        slots.append((f"C{i:02}", "Chicken"))
+
+    # Chicken: C01-C10
 
     for i in range(1, 11):
-        slots.append((f"D{i:02}", "Duck"))
+
+        slots.append(
+            (
+                f"C{i:02}",
+                "Chicken"
+            )
+        )
+
+
+    # Duck: D01-D10
 
     for i in range(1, 11):
-        slots.append((f"G{i:02}", "Goose"))
 
-    # INSERT OR IGNORE prevents existing egg data from being overwritten
+        slots.append(
+            (
+                f"D{i:02}",
+                "Duck"
+            )
+        )
+
+
+    # Goose: G01-G10
+
+    for i in range(1, 11):
+
+        slots.append(
+            (
+                f"G{i:02}",
+                "Goose"
+            )
+        )
+
+
     for slot_id, egg_type in slots:
+
         cursor.execute("""
             INSERT OR IGNORE INTO eggs (
                 slot_id,
                 egg_type,
                 incubation_day,
                 development_status,
-                removal_flag
+                removal_flag,
+                egg_session_id
             )
-            VALUES (?, ?, 0, 'Empty', 0)
-        """, (slot_id, egg_type))
+
+            VALUES (
+                ?,
+                ?,
+                0,
+                'Empty',
+                0,
+                NULL
+            )
+        """, (
+            slot_id,
+            egg_type
+        ))
+
 
     conn.commit()
 
-    cursor.execute("SELECT COUNT(*) FROM eggs")
-    total_slots = cursor.fetchone()[0]
+
+    # =========================================
+    # VERIFY
+    # =========================================
+
+    total_slots = cursor.execute("""
+        SELECT COUNT(*)
+        FROM eggs
+    """).fetchone()[0]
+
 
     conn.close()
 
-    print("=== SmartHatch Database Initialization ===")
-    print(f"Database: {DB_PATH}")
-    print(f"Total egg positions: {total_slots}")
-    print("Database is ready.")
-    print("Existing egg records were preserved.")
+
+    print(
+        "=== SmartHatch Database Initialization ==="
+    )
+
+    print(
+        f"Database: {DB_PATH}"
+    )
+
+    print(
+        f"Total egg positions: {total_slots}"
+    )
+
+    print(
+        "Database is ready."
+    )
+
+    print(
+        "Existing egg records were preserved."
+    )
 
 
 if __name__ == "__main__":
+
     initialize_database()

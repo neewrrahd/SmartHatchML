@@ -3,6 +3,10 @@ SmartHatch ML Prediction Database Storage
 
 Stores machine-learning prediction history
 inside the SmartHatch SQLite database.
+
+Each prediction is linked to the current
+egg session so replacement eggs do not
+inherit previous ML results.
 """
 
 import sqlite3
@@ -20,6 +24,42 @@ DB_PATH = (
 )
 
 
+def get_current_egg_session(slot_id):
+    """
+    Return the active egg session ID for a slot.
+
+    Returns None when:
+        - slot does not exist
+        - slot is empty
+        - no session has been assigned
+    """
+
+    conn = sqlite3.connect(DB_PATH)
+
+    row = conn.execute(
+        """
+        SELECT
+            egg_session_id,
+            development_status
+        FROM eggs
+        WHERE slot_id = ?
+        """,
+        (slot_id,)
+    ).fetchone()
+
+    conn.close()
+
+    if row is None:
+        return None
+
+    egg_session_id, status = row
+
+    if status == "Empty":
+        return None
+
+    return egg_session_id
+
+
 def save_ml_prediction(
     slot_id,
     prediction_type,
@@ -32,33 +72,8 @@ def save_ml_prediction(
     """
     Save one ML prediction to SQLite.
 
-    Args:
-        slot_id:
-            Egg position such as C01, D04, G10.
-
-        prediction_type:
-            Examples:
-                egg_type
-                candling
-                incubation_stage
-
-        prediction:
-            Predicted class.
-
-        confidence:
-            Confidence value from 0.0 to 1.0.
-
-        model_name:
-            Name of model used.
-
-        image_path:
-            Image used for prediction.
-
-        created_at:
-            Optional ISO timestamp.
-
-    Returns:
-        Database row ID.
+    The prediction is automatically linked
+    to the egg currently occupying the slot.
     """
 
     if created_at is None:
@@ -67,12 +82,36 @@ def save_ml_prediction(
             timespec="seconds"
         )
 
+
+    # -----------------------------------------
+    # GET CURRENT EGG SESSION
+    # -----------------------------------------
+
+    egg_session_id = get_current_egg_session(
+        slot_id
+    )
+
+
+    if egg_session_id is None:
+
+        raise ValueError(
+            f"Cannot save ML prediction for "
+            f"{slot_id}: no active egg session."
+        )
+
+
+    # -----------------------------------------
+    # SAVE PREDICTION
+    # -----------------------------------------
+
     conn = sqlite3.connect(DB_PATH)
+
 
     cursor = conn.execute(
         """
         INSERT INTO ml_predictions (
             slot_id,
+            egg_session_id,
             prediction_type,
             prediction,
             confidence,
@@ -80,10 +119,11 @@ def save_ml_prediction(
             image_path,
             created_at
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
         (
             slot_id,
+            egg_session_id,
             prediction_type,
             prediction,
             confidence,
@@ -93,9 +133,12 @@ def save_ml_prediction(
         )
     )
 
+
     prediction_id = cursor.lastrowid
+
 
     conn.commit()
     conn.close()
+
 
     return prediction_id

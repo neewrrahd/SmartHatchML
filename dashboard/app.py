@@ -1,4 +1,10 @@
-from flask import Flask, render_template, request
+from flask import (
+    Flask, 
+    render_template, 
+    request,
+    redirect,
+    url_for,
+)
 from werkzeug.utils import secure_filename
 
 import sqlite3
@@ -21,7 +27,19 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 from ml.inference import predict_egg_type, get_model_status
+
+from ml.prediction_store import (
+    save_ml_prediction,
+    get_current_egg_session
+)
+
 from candling.sequence import run_candling_sequence
+
+from egg_management.manager import ( 
+    insert_egg, 
+    remove_egg, 
+    replace_egg
+)
 
 def get_eggs():
     conn = sqlite3.connect(DB_PATH)
@@ -36,15 +54,18 @@ def get_eggs():
         e.development_status,
         e.confidence,
         e.removal_flag,
+        e.egg_session_id,
 
         /* =========================================
            LATEST EGG-TYPE ML RESULT
+           FOR CURRENT EGG SESSION
         ========================================= */
 
         (
             SELECT mp.prediction
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'egg_type'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -54,6 +75,7 @@ def get_eggs():
             SELECT mp.confidence
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'egg_type'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -63,6 +85,7 @@ def get_eggs():
             SELECT mp.model_name
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'egg_type'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -72,6 +95,7 @@ def get_eggs():
             SELECT mp.created_at
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'egg_type'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -80,12 +104,14 @@ def get_eggs():
 
         /* =========================================
            LATEST CANDLING ML RESULT
+           FOR CURRENT EGG SESSION
         ========================================= */
 
         (
             SELECT mp.prediction
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'candling'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -95,6 +121,7 @@ def get_eggs():
             SELECT mp.confidence
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'candling'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -104,6 +131,7 @@ def get_eggs():
             SELECT mp.model_name
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'candling'
             ORDER BY mp.id DESC
             LIMIT 1
@@ -113,13 +141,13 @@ def get_eggs():
             SELECT mp.created_at
             FROM ml_predictions mp
             WHERE mp.slot_id = e.slot_id
+              AND mp.egg_session_id = e.egg_session_id
               AND mp.prediction_type = 'candling'
             ORDER BY mp.id DESC
             LIMIT 1
         ) AS ml_candling_updated
 
     FROM eggs e
-
     ORDER BY e.slot_id
 """).fetchall()
 
@@ -270,6 +298,70 @@ def dashboard():
         model_status=model_status
     )
 
+@app.route(
+    "/egg/<slot_id>/insert",
+    methods=["POST"]
+)
+def insert_egg_web(slot_id):
+
+    try:
+
+        insert_egg(slot_id)
+
+    except ValueError as exc:
+
+        print(
+            f"[EGG MANAGER] "
+            f"Insert failed: {exc}"
+        )
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+
+@app.route(
+    "/egg/<slot_id>/remove",
+    methods=["POST"]
+)
+def remove_egg_web(slot_id):
+
+    try:
+
+        remove_egg(slot_id)
+
+    except ValueError as exc:
+
+        print(
+            f"[EGG MANAGER] "
+            f"Remove failed: {exc}"
+        )
+
+    return redirect(
+        url_for("dashboard")
+    )
+
+
+@app.route(
+    "/egg/<slot_id>/replace",
+    methods=["POST"]
+)
+def replace_egg_web(slot_id):
+
+    try:
+
+        replace_egg(slot_id)
+
+    except ValueError as exc:
+
+        print(
+            f"[EGG MANAGER] "
+            f"Replace failed: {exc}"
+        )
+
+    return redirect(
+        url_for("dashboard")
+    )
 
 @app.route("/api/environment", methods=["POST"])
 def update_environment():
@@ -359,39 +451,82 @@ def update_environment():
 
 @app.route("/ml-test", methods=["GET", "POST"])
 def ml_test():
+
     result = None
     error = None
 
+    # Only show occupied egg slots.
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
 
     slots = conn.execute("""
-        SELECT slot_id, egg_type
+        SELECT
+            slot_id,
+            egg_type
         FROM eggs
+        WHERE development_status != 'Empty'
+          AND egg_session_id IS NOT NULL
         ORDER BY slot_id
     """).fetchall()
 
     conn.close()
 
+
     if request.method == "POST":
 
-        slot_id = request.form.get("slot_id")
+        slot_id = (
+            request.form.get("slot_id") or ""
+        ).strip().upper()
+
+
+        # =========================================
+        # VALIDATE SLOT
+        # =========================================
 
         if not slot_id:
+
             error = "Please select an egg slot."
 
+
+        elif get_current_egg_session(slot_id) is None:
+
+            error = (
+                f"{slot_id} does not contain "
+                f"an active egg."
+            )
+
+
+        # =========================================
+        # VALIDATE UPLOAD
+        # =========================================
+
         elif "egg_image" not in request.files:
+
             error = "No image was uploaded."
 
+
         else:
-            uploaded_file = request.files["egg_image"]
+
+            uploaded_file = request.files[
+                "egg_image"
+            ]
+
 
             if uploaded_file.filename == "":
+
                 error = "No image was selected."
 
+
             else:
-                safe_name = secure_filename(uploaded_file.filename)
-                extension = Path(safe_name).suffix.lower()
+
+                safe_name = secure_filename(
+                    uploaded_file.filename
+                )
+
+                extension = Path(
+                    safe_name
+                ).suffix.lower()
+
 
                 allowed_extensions = {
                     ".jpg",
@@ -400,58 +535,98 @@ def ml_test():
                     ".webp"
                 }
 
+
                 if extension not in allowed_extensions:
-                    error = "Unsupported image format."
+
+                    error = (
+                        "Unsupported image format."
+                    )
+
 
                 else:
+
                     unique_name = (
-                        datetime.now().strftime("%Y%m%d_%H%M%S")
+                        datetime.now().strftime(
+                            "%Y%m%d_%H%M%S"
+                        )
                         + "_"
                         + uuid4().hex[:8]
                         + extension
                     )
 
-                    image_path = UPLOAD_DIR / unique_name
+
+                    image_path = (
+                        UPLOAD_DIR
+                        / unique_name
+                    )
+
 
                     try:
-                        uploaded_file.save(image_path)
 
-                        result = predict_egg_type(image_path)
+                        # ---------------------------------
+                        # SAVE UPLOADED IMAGE
+                        # ---------------------------------
 
-                        timestamp = datetime.now().isoformat(
-                            timespec="seconds"
+                        uploaded_file.save(
+                            image_path
                         )
 
-                        conn = sqlite3.connect(DB_PATH)
 
-                        conn.execute("""
-                            INSERT INTO ml_predictions (
-                                slot_id,
-                                prediction_type,
-                                prediction,
-                                confidence,
-                                model_name,
-                                image_path,
-                                created_at
+                        # ---------------------------------
+                        # RUN EGG-TYPE ML
+                        # ---------------------------------
+
+                        result = predict_egg_type(
+                            image_path
+                        )
+
+
+                        # ---------------------------------
+                        # SAVE SESSION-AWARE PREDICTION
+                        # ---------------------------------
+
+                        prediction_id = (
+                            save_ml_prediction(
+
+                                slot_id=slot_id,
+
+                                prediction_type=
+                                    "egg_type",
+
+                                prediction=
+                                    result[
+                                        "prediction"
+                                    ],
+
+                                confidence=
+                                    result[
+                                        "confidence"
+                                    ],
+
+                                model_name=
+                                    result[
+                                        "model"
+                                    ],
+
+                                image_path=
+                                    image_path
                             )
-                            VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """, (
-                            slot_id,
-                            "egg_type",
-                            result["prediction"],
-                            result["confidence"],
-                            result["model"],
-                            str(image_path),
-                            timestamp
-                        ))
+                        )
 
-                        conn.commit()
-                        conn.close()
 
-                        result["slot_id"] = slot_id
+                        result["slot_id"] = (
+                            slot_id
+                        )
+
+                        result[
+                            "prediction_id"
+                        ] = prediction_id
+
 
                     except Exception as exc:
+
                         error = str(exc)
+
 
     return render_template(
         "ml_test.html",

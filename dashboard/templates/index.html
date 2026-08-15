@@ -52,7 +52,9 @@
         }
 
 
-        /* QUICK ACTIONS */
+        /* =========================================
+           QUICK ACTIONS
+        ========================================= */
 
         .quick-actions {
             display: flex;
@@ -76,7 +78,9 @@
         }
 
 
-        /* MONITORING */
+        /* =========================================
+           MONITORING
+        ========================================= */
 
         .monitor-grid {
             display: grid;
@@ -115,7 +119,9 @@
         }
 
 
-        /* ML MODEL STATUS */
+        /* =========================================
+           ML MODEL STATUS
+        ========================================= */
 
         .model-ready {
             color: #198754;
@@ -132,7 +138,9 @@
         }
 
 
-        /* LAST UPDATE */
+        /* =========================================
+           LAST UPDATE
+        ========================================= */
 
         .last-update {
             margin-top: -20px;
@@ -142,7 +150,9 @@
         }
 
 
-        /* EGG TRAYS */
+        /* =========================================
+           EGG TRAYS
+        ========================================= */
 
         .tray {
             margin-bottom: 40px;
@@ -181,6 +191,10 @@
         }
 
         .empty {
+            background: #fafafa;
+        }
+
+        .empty .egg-main-content {
             opacity: 0.55;
         }
 
@@ -198,7 +212,9 @@
         }
 
 
-        /* ML RESULTS */
+        /* =========================================
+           ML RESULTS
+        ========================================= */
 
         .ml-result {
             margin-top: 15px;
@@ -222,7 +238,9 @@
         }
 
 
-        /* CANDLING */
+        /* =========================================
+           CANDLING
+        ========================================= */
 
         .candling-result {
             margin-top: 15px;
@@ -261,6 +279,57 @@
         }
 
 
+        /* =========================================
+           EGG MANAGEMENT
+        ========================================= */
+
+        .egg-actions {
+            margin-top: 16px;
+            padding-top: 14px;
+            border-top: 1px solid #ddd;
+
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .egg-actions form {
+            margin: 0;
+        }
+
+        .egg-button {
+            border: none;
+            border-radius: 7px;
+            padding: 9px 12px;
+            font-size: 13px;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        .insert-button {
+            background: #198754;
+            color: white;
+        }
+
+        .replace-button {
+            background: #d97706;
+            color: white;
+        }
+
+        .remove-button {
+            background: #d62828;
+            color: white;
+        }
+
+        .egg-button:hover {
+            opacity: 0.85;
+        }
+
+
+        /* =========================================
+           FOOTER
+        ========================================= */
+
         footer {
             text-align: center;
             color: #888;
@@ -290,7 +359,9 @@
 <div class="container">
 
 
-    <!-- QUICK ACTIONS -->
+    <!-- =========================================
+         QUICK ACTIONS
+    ========================================= -->
 
     <div class="quick-actions">
 
@@ -312,12 +383,14 @@
 
 
 
-    <!-- SYSTEM MONITORING -->
+    <!-- =========================================
+         SYSTEM MONITORING
+    ========================================= -->
 
     <div class="monitor-grid">
 
 
-        <!-- Temperature -->
+        <!-- TEMPERATURE -->
 
         <div class="monitor-card">
 
@@ -341,7 +414,7 @@
 
 
 
-        <!-- Humidity -->
+        <!-- HUMIDITY -->
 
         <div class="monitor-card">
 
@@ -365,7 +438,7 @@
 
 
 
-        <!-- Heater -->
+        <!-- HEATER -->
 
         <div class="monitor-card">
 
@@ -379,7 +452,7 @@
 
 
 
-        <!-- Fan -->
+        <!-- FAN -->
 
         <div class="monitor-card">
 
@@ -393,7 +466,7 @@
 
 
 
-        <!-- Active Eggs -->
+        <!-- ACTIVE EGGS -->
 
         <div class="monitor-card">
 
@@ -407,7 +480,7 @@
 
 
 
-        <!-- Flagged Eggs -->
+        <!-- FLAGGED EGGS -->
 
         <div class="monitor-card">
 
@@ -421,7 +494,7 @@
 
 
 
-        <!-- ML Model -->
+        <!-- ML MODEL -->
 
         <div class="monitor-card">
 
@@ -456,7 +529,9 @@
 
 
 
-    <!-- LAST ENVIRONMENT UPDATE -->
+    <!-- =========================================
+         LAST ENVIRONMENT UPDATE
+    ========================================= -->
 
     <div class="last-update">
 
@@ -478,7 +553,9 @@
 
 
 
-    <!-- EGG CARD -->
+    <!-- =========================================
+         EGG CARD MACRO
+    ========================================= -->
 
     {% macro egg_card(egg) %}
 
@@ -496,261 +573,404 @@
         ">
 
 
-            <h3>
-                {{ egg.slot_id }}
-            </h3>
+            <div class="egg-main-content">
 
 
-
-            <p>
-
-                <strong>Assigned Type:</strong>
-
-                {{ egg.egg_type }}
-
-            </p>
+                <h3>
+                    {{ egg.slot_id }}
+                </h3>
 
 
-
-            <p>
-
-                <strong>Day:</strong>
-
-                {{ egg.display_day }}
-
-            </p>
-
-
-
-            <p>
-
-                <strong>Status:</strong>
-
-                <span class="status">
-                    {{ egg.development_status }}
-                </span>
-
-            </p>
-
-
-
-            {% if egg.confidence is not none %}
 
                 <p>
 
                     <strong>
-                        Status Confidence:
+                        Assigned Type:
                     </strong>
 
-                    {{ "%.2f"|format(egg.confidence) }}%
+                    {{ egg.egg_type }}
 
                 </p>
 
-            {% endif %}
 
 
+                <p>
 
-            {% if egg.removal_flag %}
+                    <strong>
+                        Day:
+                    </strong>
 
-                <p class="alert">
-                    ⚠ Inspect / Remove
+                    {{ egg.display_day }}
+
                 </p>
 
-            {% endif %}
+
+
+                <p>
+
+                    <strong>
+                        Status:
+                    </strong>
+
+                    <span class="status">
+                        {{ egg.development_status }}
+                    </span>
+
+                </p>
 
 
 
-            <!-- EGG TYPE ML -->
-
-            <div class="ml-result">
-
-                <div class="ml-result-title">
-                    ML Egg Type Analysis
-                </div>
-
-
-                {% if egg.ml_egg_type %}
+                {% if egg.confidence is not none %}
 
                     <p>
 
-                        <strong>Detected:</strong>
+                        <strong>
+                            Status Confidence:
+                        </strong>
 
-                        {{ egg.ml_egg_type|capitalize }}
+                        {{ "%.2f"|format(
+                            egg.confidence
+                        ) }}%
 
-                    </p>
-
-
-                    {% if egg.ml_egg_confidence is not none %}
-
-                        <p>
-
-                            <strong>Confidence:</strong>
-
-                            {{ "%.2f"|format(
-                                egg.ml_egg_confidence * 100
-                            ) }}%
-
-                        </p>
-
-                    {% endif %}
-
-
-                    {% if egg.ml_egg_model %}
-
-                        <p>
-
-                            <strong>Model:</strong>
-
-                            {{ egg.ml_egg_model }}
-
-                        </p>
-
-                    {% endif %}
-
-
-                    {% if egg.ml_egg_updated %}
-
-                        <p>
-
-                            <strong>Last Analysis:</strong>
-
-                            {{ egg.ml_egg_updated }}
-
-                        </p>
-
-                    {% endif %}
-
-
-                {% else %}
-
-                    <p class="ml-none">
-                        No ML analysis yet.
                     </p>
 
                 {% endif %}
+
+
+
+                {% if egg.removal_flag %}
+
+                    <p class="alert">
+
+                        ⚠ Inspect / Remove
+
+                    </p>
+
+                {% endif %}
+
+
+
+                <!-- =========================================
+                     EGG TYPE ML
+                ========================================= -->
+
+                <div class="ml-result">
+
+                    <div class="ml-result-title">
+                        ML Egg Type Analysis
+                    </div>
+
+
+                    {% if egg.ml_egg_type %}
+
+
+                        <p>
+
+                            <strong>
+                                Detected:
+                            </strong>
+
+                            {{ egg.ml_egg_type|capitalize }}
+
+                        </p>
+
+
+
+                        {% if egg.ml_egg_confidence is not none %}
+
+                            <p>
+
+                                <strong>
+                                    Confidence:
+                                </strong>
+
+                                {{ "%.2f"|format(
+                                    egg.ml_egg_confidence
+                                    * 100
+                                ) }}%
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.ml_egg_model %}
+
+                            <p>
+
+                                <strong>
+                                    Model:
+                                </strong>
+
+                                {{ egg.ml_egg_model }}
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.ml_egg_updated %}
+
+                            <p>
+
+                                <strong>
+                                    Last Analysis:
+                                </strong>
+
+                                {{ egg.ml_egg_updated }}
+
+                            </p>
+
+                        {% endif %}
+
+
+                    {% else %}
+
+
+                        <p class="ml-none">
+
+                            No ML analysis yet.
+
+                        </p>
+
+
+                    {% endif %}
+
+
+                </div>
+
+
+
+                <!-- =========================================
+                     CANDLING ML
+                ========================================= -->
+
+                <div class="candling-result">
+
+                    <div class="candling-title">
+                        Candling Analysis
+                    </div>
+
+
+                    {% if egg.ml_candling_status %}
+
+
+                        <p>
+
+                            <strong>
+                                Result:
+                            </strong>
+
+
+                            {% if egg.ml_candling_status == "developing" %}
+
+                                <span class="candling-developing">
+                                    Developing
+                                </span>
+
+
+                            {% elif egg.ml_candling_status == "infertile" %}
+
+                                <span class="candling-infertile">
+                                    Infertile
+                                </span>
+
+
+                            {% elif egg.ml_candling_status == "possible_nonviable" %}
+
+                                <span class="candling-nonviable">
+                                    Possible Non-viable
+                                </span>
+
+
+                            {% else %}
+
+                                <span class="candling-unclear">
+                                    Unclear
+                                </span>
+
+                            {% endif %}
+
+                        </p>
+
+
+
+                        {% if egg.ml_candling_confidence is not none %}
+
+                            <p>
+
+                                <strong>
+                                    Confidence:
+                                </strong>
+
+                                {{ "%.2f"|format(
+                                    egg.ml_candling_confidence
+                                    * 100
+                                ) }}%
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.ml_candling_model %}
+
+                            <p>
+
+                                <strong>
+                                    Model:
+                                </strong>
+
+                                {{ egg.ml_candling_model }}
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.ml_candling_updated %}
+
+                            <p>
+
+                                <strong>
+                                    Last Candling:
+                                </strong>
+
+                                {{ egg.ml_candling_updated }}
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.ml_candling_model == "mock_candling" %}
+
+                            <p class="ml-none">
+
+                                Prototype / mock result
+
+                            </p>
+
+                        {% endif %}
+
+
+                    {% else %}
+
+
+                        <p class="ml-none">
+
+                            No candling analysis yet.
+
+                        </p>
+
+
+                    {% endif %}
+
+
+                </div>
+
 
             </div>
 
 
 
-            <!-- CANDLING ML -->
+            <!-- =========================================
+                 EGG MANAGEMENT
+            ========================================= -->
 
-            <div class="candling-result">
-
-                <div class="candling-title">
-                    Candling Analysis
-                </div>
+            <div class="egg-actions">
 
 
-                {% if egg.ml_candling_status %}
+                {% if egg.development_status == "Empty" %}
 
 
-                    <p>
+                    <!-- INSERT EGG -->
 
-                        <strong>Result:</strong>
+                    <form
+                        method="POST"
+                        action="{{ url_for(
+                            'insert_egg_web',
+                            slot_id=egg.slot_id
+                        ) }}"
+                    >
 
+                        <button
+                            type="submit"
+                            class="
+                                egg-button
+                                insert-button
+                            "
+                        >
+                            Insert Egg
+                        </button>
 
-                        {% if egg.ml_candling_status == "developing" %}
-
-                            <span class="candling-developing">
-                                Developing
-                            </span>
-
-
-                        {% elif egg.ml_candling_status == "infertile" %}
-
-                            <span class="candling-infertile">
-                                Infertile
-                            </span>
-
-
-                        {% elif egg.ml_candling_status == "possible_nonviable" %}
-
-                            <span class="candling-nonviable">
-                                Possible Non-viable
-                            </span>
-
-
-                        {% else %}
-
-                            <span class="candling-unclear">
-                                Unclear
-                            </span>
-
-                        {% endif %}
-
-                    </p>
-
-
-
-                    {% if egg.ml_candling_confidence is not none %}
-
-                        <p>
-
-                            <strong>
-                                Confidence:
-                            </strong>
-
-                            {{ "%.2f"|format(
-                                egg.ml_candling_confidence * 100
-                            ) }}%
-
-                        </p>
-
-                    {% endif %}
-
-
-
-                    {% if egg.ml_candling_model %}
-
-                        <p>
-
-                            <strong>
-                                Model:
-                            </strong>
-
-                            {{ egg.ml_candling_model }}
-
-                        </p>
-
-                    {% endif %}
-
-
-
-                    {% if egg.ml_candling_updated %}
-
-                        <p>
-
-                            <strong>
-                                Last Candling:
-                            </strong>
-
-                            {{ egg.ml_candling_updated }}
-
-                        </p>
-
-                    {% endif %}
-
-
-                    {% if egg.ml_candling_model == "mock_candling" %}
-
-                        <p class="ml-none">
-
-                            Prototype / mock result
-
-                        </p>
-
-                    {% endif %}
+                    </form>
 
 
                 {% else %}
 
 
-                    <p class="ml-none">
+                    <!-- REPLACE EGG -->
 
-                        No candling analysis yet.
+                    <form
+                        method="POST"
+                        action="{{ url_for(
+                            'replace_egg_web',
+                            slot_id=egg.slot_id
+                        ) }}"
+                        onsubmit="
+                            return confirm(
+                                'Replace the egg in {{ egg.slot_id }}? '
+                                + 'This will start the replacement egg at Day 1.'
+                            );
+                        "
+                    >
 
-                    </p>
+                        <button
+                            type="submit"
+                            class="
+                                egg-button
+                                replace-button
+                            "
+                        >
+                            Replace Egg
+                        </button>
+
+                    </form>
+
+
+
+                    <!-- REMOVE EGG -->
+
+                    <form
+                        method="POST"
+                        action="{{ url_for(
+                            'remove_egg_web',
+                            slot_id=egg.slot_id
+                        ) }}"
+                        onsubmit="
+                            return confirm(
+                                'Remove the egg from {{ egg.slot_id }}?'
+                            );
+                        "
+                    >
+
+                        <button
+                            type="submit"
+                            class="
+                                egg-button
+                                remove-button
+                            "
+                        >
+                            Remove Egg
+                        </button>
+
+                    </form>
 
 
                 {% endif %}
@@ -766,7 +986,9 @@
 
 
 
-    <!-- CHICKEN -->
+    <!-- =========================================
+         CHICKEN EGGS
+    ========================================= -->
 
     <section class="tray">
 
@@ -788,7 +1010,9 @@
 
 
 
-    <!-- DUCK -->
+    <!-- =========================================
+         DUCK EGGS
+    ========================================= -->
 
     <section class="tray">
 
@@ -810,7 +1034,9 @@
 
 
 
-    <!-- GOOSE -->
+    <!-- =========================================
+         GOOSE EGGS
+    ========================================= -->
 
     <section class="tray">
 
