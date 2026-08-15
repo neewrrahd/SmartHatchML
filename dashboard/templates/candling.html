@@ -3,6 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
+
     <meta
         name="viewport"
         content="width=device-width, initial-scale=1.0"
@@ -42,7 +43,7 @@
         }
 
         .container {
-            max-width: 900px;
+            max-width: 1000px;
             margin: 30px auto;
             padding: 20px;
         }
@@ -63,6 +64,7 @@
         .status-row {
             display: flex;
             justify-content: space-between;
+            gap: 15px;
 
             padding: 10px 0;
 
@@ -107,18 +109,71 @@
             opacity: 0.85;
         }
 
-        .result {
+        .summary-grid {
+            display: grid;
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(180px, 1fr));
+
+            gap: 15px;
+
             margin-top: 20px;
         }
 
-        .capture {
-            background: #f4f4f4;
+        .summary-card {
+            background: #f4f6f8;
 
-            padding: 12px;
+            border-radius: 10px;
 
-            border-radius: 8px;
+            padding: 18px;
+        }
 
-            margin-top: 10px;
+        .summary-card h3 {
+            margin-top: 0;
+
+            font-size: 15px;
+
+            color: #555;
+        }
+
+        .summary-value {
+            font-size: 26px;
+            font-weight: bold;
+        }
+
+        .batch-result {
+            margin-top: 15px;
+
+            padding: 18px;
+
+            background: #f4f6f8;
+
+            border-radius: 10px;
+        }
+
+        .batch-result h3 {
+            margin-top: 0;
+        }
+
+        .crop-list {
+            display: grid;
+
+            grid-template-columns:
+                repeat(auto-fit, minmax(120px, 1fr));
+
+            gap: 8px;
+
+            margin-top: 12px;
+        }
+
+        .crop-item {
+            background: white;
+
+            padding: 8px;
+
+            border-radius: 6px;
+
+            font-size: 13px;
         }
 
         .nav-link {
@@ -146,7 +201,7 @@
     <h1>SmartHatch Candling Control</h1>
 
     <p>
-        Batch Candling Sequence Controller
+        Batch Candling and Individual Egg Processing
     </p>
 
 </header>
@@ -156,11 +211,12 @@
 <div class="container">
 
 
-    <!-- SYSTEM STATUS -->
+    <!-- CANDLING SYSTEM STATUS -->
 
     <div class="card">
 
         <h2>Candling System Status</h2>
+
 
         <div class="status-row">
 
@@ -179,6 +235,28 @@
 
             <span class="mock">
                 Mock Mode
+            </span>
+
+        </div>
+
+
+        <div class="status-row">
+
+            <span>Image Cropping</span>
+
+            <span class="success">
+                Enabled
+            </span>
+
+        </div>
+
+
+        <div class="status-row">
+
+            <span>Tray Positions</span>
+
+            <span>
+                30 Eggs
             </span>
 
         </div>
@@ -205,108 +283,242 @@
         <h2>Run Candling Sequence</h2>
 
         <p>
-            This will simulate the complete SmartHatch
-            batch candling process.
+            SmartHatch will simulate the complete
+            three-batch candling process and create
+            individual images for all 30 egg positions.
         </p>
+
 
         <form method="POST">
 
             <button type="submit">
+
                 Run Candling Sequence
+
             </button>
 
         </form>
 
 
+
         {% if result %}
 
-            <div class="result">
 
-                <h3>Sequence Result</h3>
+            <!-- OVERALL RESULT -->
 
-
-                {% if result.success %}
-
-                    <p class="success">
-                        Candling sequence completed successfully.
-                    </p>
-
-                {% else %}
-
-                    <p class="error">
-                        Candling sequence encountered an error.
-                    </p>
-
-                {% endif %}
+            <div class="summary-grid">
 
 
-                <p>
-                    <strong>Started:</strong>
-                    {{ result.started_at }}
-                </p>
+                <div class="summary-card">
 
-                <p>
-                    <strong>Finished:</strong>
-                    {{ result.finished_at }}
-                </p>
+                    <h3>Sequence Status</h3>
+
+                    {% if result.success %}
+
+                        <div class="summary-value success">
+                            Complete
+                        </div>
+
+                    {% else %}
+
+                        <div class="summary-value error">
+                            Failed
+                        </div>
+
+                    {% endif %}
+
+                </div>
 
 
-                <h3>Batch Captures</h3>
 
+                <div class="summary-card">
 
-                {% for capture in result.captures %}
+                    <h3>Batch Captures</h3>
 
-                    <div class="capture">
+                    <div class="summary-value">
 
-                        {% if capture.success %}
-
-                            <strong>
-                                {{ capture.batch|capitalize }}
-                            </strong>
-
-                            <br>
-
-                            Status:
-                            <span class="success">
-                                Captured
-                            </span>
-
-                            <br>
-
-                            File:
-                            {{ capture.filename }}
-
-                            <br>
-
-                            Time:
-                            {{ capture.captured_at }}
-
-                        {% else %}
-
-                            <span class="error">
-                                {{ capture.error }}
-                            </span>
-
-                        {% endif %}
+                        {{ result.successful_batches }} / 3
 
                     </div>
 
-                {% endfor %}
+                </div>
+
+
+
+                <div class="summary-card">
+
+                    <h3>Individual Egg Crops</h3>
+
+                    <div class="summary-value">
+
+                        {{ result.total_crops }} / 30
+
+                    </div>
+
+                </div>
+
 
             </div>
 
+
+
+            <p>
+
+                <strong>Started:</strong>
+
+                {{ result.started_at }}
+
+            </p>
+
+
+            <p>
+
+                <strong>Finished:</strong>
+
+                {{ result.finished_at }}
+
+            </p>
+
+
+
+            <!-- BATCH RESULTS -->
+
+            <h2>
+                Batch Results
+            </h2>
+
+
+            {% for capture in result.captures %}
+
+
+                <div class="batch-result">
+
+
+                    <h3>
+
+                        {{ capture.batch|capitalize }} Eggs
+
+                    </h3>
+
+
+                    {% if capture.success %}
+
+
+                        <p class="success">
+
+                            Batch captured successfully.
+
+                        </p>
+
+
+                        <p>
+
+                            <strong>Batch Image:</strong>
+
+                            {{ capture.filename }}
+
+                        </p>
+
+
+                        <p>
+
+                            <strong>Captured At:</strong>
+
+                            {{ capture.captured_at }}
+
+                        </p>
+
+
+                        <p>
+
+                            <strong>Individual Crops:</strong>
+
+                            {{ capture.crop_count }} / 10
+
+                        </p>
+
+
+
+                        {% if capture.crops %}
+
+
+                            <div class="crop-list">
+
+
+                                {% for crop in capture.crops %}
+
+
+                                    <div class="crop-item">
+
+                                        <strong>
+
+                                            {{ crop.slot_id }}
+
+                                        </strong>
+
+                                        <br>
+
+                                        {{ crop.filename }}
+
+                                    </div>
+
+
+                                {% endfor %}
+
+
+                            </div>
+
+
+                        {% endif %}
+
+
+                    {% else %}
+
+
+                        <p class="error">
+
+                            Batch failed.
+
+                        </p>
+
+
+                        {% if capture.error %}
+
+                            <p>
+
+                                {{ capture.error }}
+
+                            </p>
+
+                        {% endif %}
+
+
+                    {% endif %}
+
+
+                </div>
+
+
+            {% endfor %}
+
+
         {% endif %}
+
 
 
         {% if error %}
 
             <p class="error">
+
                 {{ error }}
+
             </p>
 
         {% endif %}
 
+
     </div>
+
 
 
     <a
