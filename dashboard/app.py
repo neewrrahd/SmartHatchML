@@ -20,7 +20,7 @@ UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
 if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
-from ml.inference import predict_egg_type
+from ml.inference import predict_egg_type, get_model_status
 
 def get_eggs():
     conn = sqlite3.connect(DB_PATH)
@@ -199,6 +199,7 @@ def dashboard():
     )
 
     environment = get_environment()
+    model_status = get_model_status()
 
     return render_template(
         "index.html",
@@ -207,7 +208,8 @@ def dashboard():
         goose=goose,
         active_eggs=active_eggs,
         flagged_eggs=flagged_eggs,
-        environment=environment
+        environment=environment,
+        model_status=model_status
     )
 
 

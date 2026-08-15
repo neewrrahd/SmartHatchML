@@ -104,6 +104,27 @@
 
 
         /* =========================
+           ML MODEL STATUS
+        ========================= */
+
+        .model-ready {
+            color: #198754;
+        }
+
+        .model-mock {
+            color: #d97706;
+        }
+
+        .model-details {
+            margin-top: 8px;
+
+            font-size: 13px;
+
+            color: #777;
+        }
+
+
+        /* =========================
            LAST ENVIRONMENT UPDATE
         ========================= */
 
@@ -379,6 +400,46 @@
         </div>
 
 
+
+        <!-- ML MODEL STATUS -->
+
+        <div class="monitor-card">
+
+            <h3>ML Model</h3>
+
+            {% if model_status.available %}
+
+                <div class="monitor-value model-ready">
+
+                    Ready
+
+                </div>
+
+                <div class="model-details">
+
+                    {{ model_status.model_name }}
+
+                </div>
+
+            {% else %}
+
+                <div class="monitor-value model-mock">
+
+                    Mock
+
+                </div>
+
+                <div class="model-details">
+
+                    Awaiting trained model
+
+                </div>
+
+            {% endif %}
+
+        </div>
+
+
     </div>
 
 
@@ -416,6 +477,7 @@
 
         <div class="
             egg-card
+
             {% if egg.removal_flag %}
                 flagged
             {% endif %}
@@ -515,7 +577,7 @@
 
 
             <!-- =========================
-                 ML EGG TYPE RESULT
+                 ML EGG TYPE ANALYSIS
             ========================= -->
 
             <div class="ml-result">
@@ -531,7 +593,7 @@
                 {% if egg.ml_egg_type %}
 
 
-                    <!-- ML DETECTION -->
+                    <!-- DETECTED EGG TYPE -->
 
                     <p>
 
