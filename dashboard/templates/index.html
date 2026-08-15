@@ -51,37 +51,50 @@
             margin: auto;
         }
 
-        /* Monitoring cards */
+
+        /* =========================
+           MONITORING CARDS
+        ========================= */
 
         .monitor-grid {
             display: grid;
+
             grid-template-columns:
                 repeat(auto-fit, minmax(180px, 1fr));
 
             gap: 15px;
+
             margin: 25px 0 35px;
         }
 
         .monitor-card {
             background: white;
+
             border-radius: 12px;
+
             padding: 20px;
-            box-shadow: 0 2px 7px rgba(0,0,0,0.10);
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.10);
         }
 
         .monitor-card h3 {
             margin: 0 0 12px;
+
             color: #555;
+
             font-size: 15px;
         }
 
         .monitor-value {
             font-size: 27px;
+
             font-weight: bold;
         }
 
         .offline {
             color: #888;
+
             font-size: 18px;
         }
 
@@ -89,16 +102,25 @@
             color: #d62828;
         }
 
-        /* Last environment update */
+
+        /* =========================
+           LAST ENVIRONMENT UPDATE
+        ========================= */
 
         .last-update {
             margin-top: -20px;
+
             margin-bottom: 30px;
+
             color: #777;
+
             font-size: 14px;
         }
 
-        /* Egg trays */
+
+        /* =========================
+           EGG TRAYS
+        ========================= */
 
         .tray {
             margin-bottom: 40px;
@@ -110,17 +132,21 @@
 
         .egg-grid {
             display: grid;
+
             grid-template-columns:
-                repeat(auto-fit, minmax(160px, 1fr));
+                repeat(auto-fit, minmax(190px, 1fr));
 
             gap: 15px;
         }
 
         .egg-card {
             background: white;
+
             border-radius: 12px;
+
             padding: 16px;
-            min-height: 180px;
+
+            min-height: 220px;
 
             box-shadow:
                 0 2px 7px rgba(0,0,0,0.10);
@@ -130,6 +156,7 @@
 
         .egg-card h3 {
             margin-top: 0;
+
             font-size: 19px;
         }
 
@@ -147,6 +174,7 @@
 
         .alert {
             color: #e00000;
+
             font-weight: bold;
         }
 
@@ -154,9 +182,47 @@
             font-weight: bold;
         }
 
+
+        /* =========================
+           MACHINE LEARNING RESULT
+        ========================= */
+
+        .ml-result {
+            margin-top: 15px;
+
+            padding-top: 12px;
+
+            border-top: 1px solid #ddd;
+        }
+
+        .ml-result-title {
+            font-weight: bold;
+
+            margin-bottom: 8px;
+        }
+
+        .ml-result p {
+            margin: 6px 0;
+
+            font-size: 14px;
+        }
+
+        .ml-none {
+            color: #888;
+
+            font-size: 14px;
+        }
+
+
+        /* =========================
+           FOOTER
+        ========================= */
+
         footer {
             text-align: center;
+
             color: #888;
+
             padding: 25px;
         }
 
@@ -166,6 +232,11 @@
 
 
 <body>
+
+
+<!-- =========================
+     HEADER
+========================= -->
 
 <header>
 
@@ -178,13 +249,18 @@
 </header>
 
 
+
 <div class="container">
 
-    <!-- SYSTEM MONITORING -->
+
+    <!-- =========================
+         SYSTEM MONITORING
+    ========================= -->
 
     <div class="monitor-grid">
 
-        <!-- Temperature -->
+
+        <!-- TEMPERATURE -->
 
         <div class="monitor-card">
 
@@ -193,13 +269,17 @@
             {% if environment.temperature is not none %}
 
                 <div class="monitor-value">
+
                     {{ environment.temperature }} °C
+
                 </div>
 
             {% else %}
 
                 <div class="monitor-value offline">
+
                     --
+
                 </div>
 
             {% endif %}
@@ -207,7 +287,8 @@
         </div>
 
 
-        <!-- Humidity -->
+
+        <!-- HUMIDITY -->
 
         <div class="monitor-card">
 
@@ -216,13 +297,17 @@
             {% if environment.humidity is not none %}
 
                 <div class="monitor-value">
+
                     {{ environment.humidity }} %
+
                 </div>
 
             {% else %}
 
                 <div class="monitor-value offline">
+
                     --
+
                 </div>
 
             {% endif %}
@@ -230,65 +315,83 @@
         </div>
 
 
-        <!-- Heater -->
+
+        <!-- HEATER -->
 
         <div class="monitor-card">
 
             <h3>Heater</h3>
 
             <div class="monitor-value offline">
+
                 {{ environment.heater }}
+
             </div>
 
         </div>
 
 
-        <!-- Fan -->
+
+        <!-- FAN -->
 
         <div class="monitor-card">
 
             <h3>Fan</h3>
 
             <div class="monitor-value offline">
+
                 {{ environment.fan }}
+
             </div>
 
         </div>
 
 
-        <!-- Active eggs -->
+
+        <!-- ACTIVE EGGS -->
 
         <div class="monitor-card">
 
             <h3>Active Eggs</h3>
 
             <div class="monitor-value">
+
                 {{ active_eggs }} / 30
+
             </div>
 
         </div>
 
 
-        <!-- Flagged eggs -->
+
+        <!-- FLAGGED EGGS -->
 
         <div class="monitor-card">
 
             <h3>Flagged Eggs</h3>
 
             <div class="monitor-value danger-value">
+
                 {{ flagged_eggs }}
+
             </div>
 
         </div>
 
+
     </div>
 
 
-    <!-- LAST ENVIRONMENT UPDATE -->
+
+    <!-- =========================
+         LAST ENVIRONMENT UPDATE
+    ========================= -->
 
     <div class="last-update">
 
-        <strong>Last Environment Update:</strong>
+        <strong>
+            Last Environment Update:
+        </strong>
 
         {% if environment.last_updated %}
 
@@ -303,45 +406,91 @@
     </div>
 
 
-    <!-- EGG CARD TEMPLATE -->
+
+    <!-- =========================
+         EGG CARD TEMPLATE
+    ========================= -->
 
     {% macro egg_card(egg) %}
 
+
         <div class="
             egg-card
-            {% if egg.removal_flag %}flagged{% endif %}
+            {% if egg.removal_flag %}
+                flagged
+            {% endif %}
+
             {% if egg.development_status == 'Empty' %}
                 empty
             {% endif %}
         ">
 
-            <h3>{{ egg.slot_id }}</h3>
+
+            <!-- SLOT ID -->
+
+            <h3>
+
+                {{ egg.slot_id }}
+
+            </h3>
+
+
+
+            <!-- ASSIGNED EGG TYPE -->
 
             <p>
-                <strong>Type:</strong>
+
+                <strong>
+                    Assigned Type:
+                </strong>
+
                 {{ egg.egg_type }}
+
             </p>
 
+
+
+            <!-- INCUBATION DAY -->
+
             <p>
-                <strong>Day:</strong>
+
+                <strong>
+                    Day:
+                </strong>
+
                 {{ egg.display_day }}
+
             </p>
+
+
+
+            <!-- DEVELOPMENT STATUS -->
 
             <p>
 
-                <strong>Status:</strong>
+                <strong>
+                    Status:
+                </strong>
 
                 <span class="status">
+
                     {{ egg.development_status }}
+
                 </span>
 
             </p>
+
+
+
+            <!-- DEVELOPMENT CONFIDENCE -->
 
             {% if egg.confidence is not none %}
 
                 <p>
 
-                    <strong>Confidence:</strong>
+                    <strong>
+                        Status Confidence:
+                    </strong>
 
                     {{ "%.2f"|format(egg.confidence) }}%
 
@@ -350,24 +499,139 @@
             {% endif %}
 
 
+
+            <!-- REMOVE / INSPECT WARNING -->
+
             {% if egg.removal_flag %}
 
                 <p class="alert">
+
                     ⚠ Inspect / Remove
+
                 </p>
 
             {% endif %}
 
+
+
+            <!-- =========================
+                 ML EGG TYPE RESULT
+            ========================= -->
+
+            <div class="ml-result">
+
+
+                <div class="ml-result-title">
+
+                    ML Egg Type Analysis
+
+                </div>
+
+
+                {% if egg.ml_egg_type %}
+
+
+                    <!-- ML DETECTION -->
+
+                    <p>
+
+                        <strong>
+                            Detected:
+                        </strong>
+
+                        {{ egg.ml_egg_type|capitalize }}
+
+                    </p>
+
+
+
+                    <!-- ML CONFIDENCE -->
+
+                    {% if egg.ml_egg_confidence is not none %}
+
+                        <p>
+
+                            <strong>
+                                Confidence:
+                            </strong>
+
+                            {{ "%.2f"|format(
+                                egg.ml_egg_confidence * 100
+                            ) }}%
+
+                        </p>
+
+                    {% endif %}
+
+
+
+                    <!-- MODEL USED -->
+
+                    {% if egg.ml_egg_model %}
+
+                        <p>
+
+                            <strong>
+                                Model:
+                            </strong>
+
+                            {{ egg.ml_egg_model }}
+
+                        </p>
+
+                    {% endif %}
+
+
+
+                    <!-- LAST ML ANALYSIS -->
+
+                    {% if egg.ml_egg_updated %}
+
+                        <p>
+
+                            <strong>
+                                Last Analysis:
+                            </strong>
+
+                            {{ egg.ml_egg_updated }}
+
+                        </p>
+
+                    {% endif %}
+
+
+                {% else %}
+
+
+                    <p class="ml-none">
+
+                        No ML analysis yet.
+
+                    </p>
+
+
+                {% endif %}
+
+
+            </div>
+
+
         </div>
+
 
     {% endmacro %}
 
 
-    <!-- CHICKEN -->
+
+    <!-- =========================
+         CHICKEN EGGS
+    ========================= -->
 
     <section class="tray">
 
-        <h2>Chicken Eggs</h2>
+        <h2>
+            Chicken Eggs
+        </h2>
 
         <div class="egg-grid">
 
@@ -382,11 +646,16 @@
     </section>
 
 
-    <!-- DUCK -->
+
+    <!-- =========================
+         DUCK EGGS
+    ========================= -->
 
     <section class="tray">
 
-        <h2>Duck Eggs</h2>
+        <h2>
+            Duck Eggs
+        </h2>
 
         <div class="egg-grid">
 
@@ -401,11 +670,16 @@
     </section>
 
 
-    <!-- GOOSE -->
+
+    <!-- =========================
+         GOOSE EGGS
+    ========================= -->
 
     <section class="tray">
 
-        <h2>Goose Eggs</h2>
+        <h2>
+            Goose Eggs
+        </h2>
 
         <div class="egg-grid">
 
@@ -419,8 +693,14 @@
 
     </section>
 
+
 </div>
 
+
+
+<!-- =========================
+     FOOTER
+========================= -->
 
 <footer>
 

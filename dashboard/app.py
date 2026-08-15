@@ -27,17 +27,54 @@ def get_eggs():
     conn.row_factory = sqlite3.Row
 
     rows = conn.execute("""
-        SELECT
-            slot_id,
-            egg_type,
-            date_inserted,
-            incubation_day,
-            development_status,
-            confidence,
-            removal_flag
-        FROM eggs
-        ORDER BY slot_id
-    """).fetchall()
+    SELECT
+        e.slot_id,
+        e.egg_type,
+        e.date_inserted,
+        e.incubation_day,
+        e.development_status,
+        e.confidence,
+        e.removal_flag,
+
+        (
+            SELECT mp.prediction
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'egg_type'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_egg_type,
+
+        (
+            SELECT mp.confidence
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'egg_type'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_egg_confidence,
+
+        (
+            SELECT mp.model_name
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'egg_type'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_egg_model,
+
+        (
+            SELECT mp.created_at
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'egg_type'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_egg_updated
+
+    FROM eggs e
+    ORDER BY e.slot_id
+""").fetchall()
 
     conn.close()
 
