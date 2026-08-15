@@ -37,6 +37,10 @@ def get_eggs():
         e.confidence,
         e.removal_flag,
 
+        /* =========================================
+           LATEST EGG-TYPE ML RESULT
+        ========================================= */
+
         (
             SELECT mp.prediction
             FROM ml_predictions mp
@@ -71,9 +75,51 @@ def get_eggs():
               AND mp.prediction_type = 'egg_type'
             ORDER BY mp.id DESC
             LIMIT 1
-        ) AS ml_egg_updated
+        ) AS ml_egg_updated,
+
+
+        /* =========================================
+           LATEST CANDLING ML RESULT
+        ========================================= */
+
+        (
+            SELECT mp.prediction
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'candling'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_candling_status,
+
+        (
+            SELECT mp.confidence
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'candling'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_candling_confidence,
+
+        (
+            SELECT mp.model_name
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'candling'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_candling_model,
+
+        (
+            SELECT mp.created_at
+            FROM ml_predictions mp
+            WHERE mp.slot_id = e.slot_id
+              AND mp.prediction_type = 'candling'
+            ORDER BY mp.id DESC
+            LIMIT 1
+        ) AS ml_candling_updated
 
     FROM eggs e
+
     ORDER BY e.slot_id
 """).fetchall()
 
@@ -102,6 +148,17 @@ def get_eggs():
 
         else:
             egg["display_day"] = 0
+
+            # Hide previous ML results for empty slots
+            egg["ml_egg_type"] = None
+            egg["ml_egg_confidence"] = None
+            egg["ml_egg_model"] = None
+            egg["ml_egg_updated"] = None
+
+            egg["ml_candling_status"] = None
+            egg["ml_candling_confidence"] = None
+            egg["ml_candling_model"] = None
+            egg["ml_candling_updated"] = None
 
         eggs.append(egg)
 

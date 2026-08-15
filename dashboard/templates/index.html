@@ -52,9 +52,7 @@
         }
 
 
-        /* =========================
-           QUICK ACTION BUTTONS
-        ========================= */
+        /* QUICK ACTIONS */
 
         .quick-actions {
             display: flex;
@@ -78,49 +76,37 @@
         }
 
 
-        /* =========================
-           MONITORING CARDS
-        ========================= */
+        /* MONITORING */
 
         .monitor-grid {
             display: grid;
-
             grid-template-columns:
                 repeat(auto-fit, minmax(180px, 1fr));
-
             gap: 15px;
-
             margin: 25px 0 35px;
         }
 
         .monitor-card {
             background: white;
-
             border-radius: 12px;
-
             padding: 20px;
-
             box-shadow:
                 0 2px 7px rgba(0,0,0,0.10);
         }
 
         .monitor-card h3 {
             margin: 0 0 12px;
-
             color: #555;
-
             font-size: 15px;
         }
 
         .monitor-value {
             font-size: 27px;
-
             font-weight: bold;
         }
 
         .offline {
             color: #888;
-
             font-size: 18px;
         }
 
@@ -129,9 +115,7 @@
         }
 
 
-        /* =========================
-           ML MODEL STATUS
-        ========================= */
+        /* ML MODEL STATUS */
 
         .model-ready {
             color: #198754;
@@ -143,31 +127,22 @@
 
         .model-details {
             margin-top: 8px;
-
             font-size: 13px;
-
             color: #777;
         }
 
 
-        /* =========================
-           LAST ENVIRONMENT UPDATE
-        ========================= */
+        /* LAST UPDATE */
 
         .last-update {
             margin-top: -20px;
-
             margin-bottom: 30px;
-
             color: #777;
-
             font-size: 14px;
         }
 
 
-        /* =========================
-           EGG TRAYS
-        ========================= */
+        /* EGG TRAYS */
 
         .tray {
             margin-bottom: 40px;
@@ -179,21 +154,16 @@
 
         .egg-grid {
             display: grid;
-
             grid-template-columns:
-                repeat(auto-fit, minmax(190px, 1fr));
-
+                repeat(auto-fit, minmax(220px, 1fr));
             gap: 15px;
         }
 
         .egg-card {
             background: white;
-
             border-radius: 12px;
-
             padding: 16px;
-
-            min-height: 220px;
+            min-height: 260px;
 
             box-shadow:
                 0 2px 7px rgba(0,0,0,0.10);
@@ -203,12 +173,11 @@
 
         .egg-card h3 {
             margin-top: 0;
-
             font-size: 19px;
         }
 
         .egg-card p {
-            margin: 9px 0;
+            margin: 8px 0;
         }
 
         .empty {
@@ -221,7 +190,6 @@
 
         .alert {
             color: #e00000;
-
             font-weight: bold;
         }
 
@@ -230,46 +198,72 @@
         }
 
 
-        /* =========================
-           MACHINE LEARNING RESULT
-        ========================= */
+        /* ML RESULTS */
 
         .ml-result {
             margin-top: 15px;
-
             padding-top: 12px;
-
             border-top: 1px solid #ddd;
         }
 
         .ml-result-title {
             font-weight: bold;
-
             margin-bottom: 8px;
         }
 
         .ml-result p {
             margin: 6px 0;
-
             font-size: 14px;
         }
 
         .ml-none {
             color: #888;
-
             font-size: 14px;
         }
 
 
-        /* =========================
-           FOOTER
-        ========================= */
+        /* CANDLING */
+
+        .candling-result {
+            margin-top: 15px;
+            padding-top: 12px;
+            border-top: 1px solid #ddd;
+        }
+
+        .candling-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .candling-result p {
+            margin: 6px 0;
+            font-size: 14px;
+        }
+
+        .candling-developing {
+            color: #198754;
+            font-weight: bold;
+        }
+
+        .candling-infertile {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .candling-nonviable {
+            color: #d62828;
+            font-weight: bold;
+        }
+
+        .candling-unclear {
+            color: #777;
+            font-weight: bold;
+        }
+
 
         footer {
             text-align: center;
-
             color: #888;
-
             padding: 25px;
         }
 
@@ -280,10 +274,6 @@
 
 <body>
 
-
-<!-- =========================
-     HEADER
-========================= -->
 
 <header>
 
@@ -300,9 +290,7 @@
 <div class="container">
 
 
-    <!-- =========================
-         QUICK ACTIONS
-    ========================= -->
+    <!-- QUICK ACTIONS -->
 
     <div class="quick-actions">
 
@@ -324,14 +312,12 @@
 
 
 
-    <!-- =========================
-         SYSTEM MONITORING
-    ========================= -->
+    <!-- SYSTEM MONITORING -->
 
     <div class="monitor-grid">
 
 
-        <!-- TEMPERATURE -->
+        <!-- Temperature -->
 
         <div class="monitor-card">
 
@@ -340,17 +326,13 @@
             {% if environment.temperature is not none %}
 
                 <div class="monitor-value">
-
                     {{ environment.temperature }} °C
-
                 </div>
 
             {% else %}
 
                 <div class="monitor-value offline">
-
                     --
-
                 </div>
 
             {% endif %}
@@ -359,7 +341,7 @@
 
 
 
-        <!-- HUMIDITY -->
+        <!-- Humidity -->
 
         <div class="monitor-card">
 
@@ -368,17 +350,13 @@
             {% if environment.humidity is not none %}
 
                 <div class="monitor-value">
-
                     {{ environment.humidity }} %
-
                 </div>
 
             {% else %}
 
                 <div class="monitor-value offline">
-
                     --
-
                 </div>
 
             {% endif %}
@@ -387,102 +365,86 @@
 
 
 
-        <!-- HEATER -->
+        <!-- Heater -->
 
         <div class="monitor-card">
 
             <h3>Heater</h3>
 
             <div class="monitor-value offline">
-
                 {{ environment.heater }}
-
             </div>
 
         </div>
 
 
 
-        <!-- FAN -->
+        <!-- Fan -->
 
         <div class="monitor-card">
 
             <h3>Fan</h3>
 
             <div class="monitor-value offline">
-
                 {{ environment.fan }}
-
             </div>
 
         </div>
 
 
 
-        <!-- ACTIVE EGGS -->
+        <!-- Active Eggs -->
 
         <div class="monitor-card">
 
             <h3>Active Eggs</h3>
 
             <div class="monitor-value">
-
                 {{ active_eggs }} / 30
-
             </div>
 
         </div>
 
 
 
-        <!-- FLAGGED EGGS -->
+        <!-- Flagged Eggs -->
 
         <div class="monitor-card">
 
             <h3>Flagged Eggs</h3>
 
             <div class="monitor-value danger-value">
-
                 {{ flagged_eggs }}
-
             </div>
 
         </div>
 
 
 
-        <!-- ML MODEL STATUS -->
+        <!-- ML Model -->
 
         <div class="monitor-card">
 
-            <h3>ML Model</h3>
+            <h3>Egg Type ML Model</h3>
 
             {% if model_status.available %}
 
                 <div class="monitor-value model-ready">
-
                     Ready
-
                 </div>
 
                 <div class="model-details">
-
                     {{ model_status.model_name }}
-
                 </div>
 
             {% else %}
 
                 <div class="monitor-value model-mock">
-
                     Mock
-
                 </div>
 
                 <div class="model-details">
-
                     Awaiting trained model
-
                 </div>
 
             {% endif %}
@@ -494,9 +456,7 @@
 
 
 
-    <!-- =========================
-         LAST ENVIRONMENT UPDATE
-    ========================= -->
+    <!-- LAST ENVIRONMENT UPDATE -->
 
     <div class="last-update">
 
@@ -518,9 +478,7 @@
 
 
 
-    <!-- =========================
-         EGG CARD TEMPLATE
-    ========================= -->
+    <!-- EGG CARD -->
 
     {% macro egg_card(egg) %}
 
@@ -538,23 +496,15 @@
         ">
 
 
-            <!-- SLOT ID -->
-
             <h3>
-
                 {{ egg.slot_id }}
-
             </h3>
 
 
 
-            <!-- ASSIGNED EGG TYPE -->
-
             <p>
 
-                <strong>
-                    Assigned Type:
-                </strong>
+                <strong>Assigned Type:</strong>
 
                 {{ egg.egg_type }}
 
@@ -562,13 +512,9 @@
 
 
 
-            <!-- INCUBATION DAY -->
-
             <p>
 
-                <strong>
-                    Day:
-                </strong>
+                <strong>Day:</strong>
 
                 {{ egg.display_day }}
 
@@ -576,25 +522,17 @@
 
 
 
-            <!-- DEVELOPMENT STATUS -->
-
             <p>
 
-                <strong>
-                    Status:
-                </strong>
+                <strong>Status:</strong>
 
                 <span class="status">
-
                     {{ egg.development_status }}
-
                 </span>
 
             </p>
 
 
-
-            <!-- DEVELOPMENT CONFIDENCE -->
 
             {% if egg.confidence is not none %}
 
@@ -612,60 +550,41 @@
 
 
 
-            <!-- REMOVE / INSPECT WARNING -->
-
             {% if egg.removal_flag %}
 
                 <p class="alert">
-
                     ⚠ Inspect / Remove
-
                 </p>
 
             {% endif %}
 
 
 
-            <!-- =========================
-                 ML EGG TYPE ANALYSIS
-            ========================= -->
+            <!-- EGG TYPE ML -->
 
             <div class="ml-result">
 
-
                 <div class="ml-result-title">
-
                     ML Egg Type Analysis
-
                 </div>
 
 
                 {% if egg.ml_egg_type %}
 
-
-                    <!-- DETECTED EGG TYPE -->
-
                     <p>
 
-                        <strong>
-                            Detected:
-                        </strong>
+                        <strong>Detected:</strong>
 
                         {{ egg.ml_egg_type|capitalize }}
 
                     </p>
 
 
-
-                    <!-- ML CONFIDENCE -->
-
                     {% if egg.ml_egg_confidence is not none %}
 
                         <p>
 
-                            <strong>
-                                Confidence:
-                            </strong>
+                            <strong>Confidence:</strong>
 
                             {{ "%.2f"|format(
                                 egg.ml_egg_confidence * 100
@@ -676,16 +595,11 @@
                     {% endif %}
 
 
-
-                    <!-- MODEL USED -->
-
                     {% if egg.ml_egg_model %}
 
                         <p>
 
-                            <strong>
-                                Model:
-                            </strong>
+                            <strong>Model:</strong>
 
                             {{ egg.ml_egg_model }}
 
@@ -694,18 +608,135 @@
                     {% endif %}
 
 
-
-                    <!-- LAST ML ANALYSIS -->
-
                     {% if egg.ml_egg_updated %}
 
                         <p>
 
-                            <strong>
-                                Last Analysis:
-                            </strong>
+                            <strong>Last Analysis:</strong>
 
                             {{ egg.ml_egg_updated }}
+
+                        </p>
+
+                    {% endif %}
+
+
+                {% else %}
+
+                    <p class="ml-none">
+                        No ML analysis yet.
+                    </p>
+
+                {% endif %}
+
+            </div>
+
+
+
+            <!-- CANDLING ML -->
+
+            <div class="candling-result">
+
+                <div class="candling-title">
+                    Candling Analysis
+                </div>
+
+
+                {% if egg.ml_candling_status %}
+
+
+                    <p>
+
+                        <strong>Result:</strong>
+
+
+                        {% if egg.ml_candling_status == "developing" %}
+
+                            <span class="candling-developing">
+                                Developing
+                            </span>
+
+
+                        {% elif egg.ml_candling_status == "infertile" %}
+
+                            <span class="candling-infertile">
+                                Infertile
+                            </span>
+
+
+                        {% elif egg.ml_candling_status == "possible_nonviable" %}
+
+                            <span class="candling-nonviable">
+                                Possible Non-viable
+                            </span>
+
+
+                        {% else %}
+
+                            <span class="candling-unclear">
+                                Unclear
+                            </span>
+
+                        {% endif %}
+
+                    </p>
+
+
+
+                    {% if egg.ml_candling_confidence is not none %}
+
+                        <p>
+
+                            <strong>
+                                Confidence:
+                            </strong>
+
+                            {{ "%.2f"|format(
+                                egg.ml_candling_confidence * 100
+                            ) }}%
+
+                        </p>
+
+                    {% endif %}
+
+
+
+                    {% if egg.ml_candling_model %}
+
+                        <p>
+
+                            <strong>
+                                Model:
+                            </strong>
+
+                            {{ egg.ml_candling_model }}
+
+                        </p>
+
+                    {% endif %}
+
+
+
+                    {% if egg.ml_candling_updated %}
+
+                        <p>
+
+                            <strong>
+                                Last Candling:
+                            </strong>
+
+                            {{ egg.ml_candling_updated }}
+
+                        </p>
+
+                    {% endif %}
+
+
+                    {% if egg.ml_candling_model == "mock_candling" %}
+
+                        <p class="ml-none">
+
+                            Prototype / mock result
 
                         </p>
 
@@ -717,7 +748,7 @@
 
                     <p class="ml-none">
 
-                        No ML analysis yet.
+                        No candling analysis yet.
 
                     </p>
 
@@ -735,9 +766,7 @@
 
 
 
-    <!-- =========================
-         CHICKEN EGGS
-    ========================= -->
+    <!-- CHICKEN -->
 
     <section class="tray">
 
@@ -759,9 +788,7 @@
 
 
 
-    <!-- =========================
-         DUCK EGGS
-    ========================= -->
+    <!-- DUCK -->
 
     <section class="tray">
 
@@ -783,9 +810,7 @@
 
 
 
-    <!-- =========================
-         GOOSE EGGS
-    ========================= -->
+    <!-- GOOSE -->
 
     <section class="tray">
 
@@ -809,10 +834,6 @@
 </div>
 
 
-
-<!-- =========================
-     FOOTER
-========================= -->
 
 <footer>
 

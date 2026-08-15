@@ -5,15 +5,25 @@ Current mode:
     Mock candling LEDs
     Mock Raspberry Pi Camera
     Automatic individual egg cropping
+    Mock candling ML inference
+    SQLite prediction storage
+
+Important behavior:
+    Empty egg slots are cropped but are NOT sent
+    to the ML model.
 
 Future mode:
     Real MOSFET-controlled candling LEDs
     Raspberry Pi Camera Module
-    Real calibrated egg crop coordinates
+    Calibrated crop coordinates
+    Real trained candling model
 """
+
+import sqlite3
 
 from time import sleep
 from datetime import datetime
+from pathlib import Path
 
 from camera.capture import capture_image
 
@@ -23,7 +33,26 @@ from candling.lights import (
     all_lights_off
 )
 
-from image_processing.cropper import crop_batch_image
+from image_processing.cropper import (
+    crop_batch_image
+)
+
+from ml.candling_inference import (
+    predict_candling
+)
+
+from ml.prediction_store import (
+    save_ml_prediction
+)
+
+
+PROJECT_DIR = Path.home() / "SmartHatchML"
+
+DB_PATH = (
+    PROJECT_DIR
+    / "metadata"
+    / "smarthatch.db"
+)
 
 
 CANDLING_BATCHES = [
@@ -33,24 +62,53 @@ CANDLING_BATCHES = [
 ]
 
 
+def get_occupied_slots():
+    """
+    Return a set containing all currently occupied
+    SmartHatch egg slots.
+
+    A slot is considered occupied when its
+    development_status is not 'Empty'.
+    """
+
+    conn = sqlite3.connect(DB_PATH)
+
+    rows = conn.execute("""
+        SELECT slot_id
+        FROM eggs
+        WHERE development_status != 'Empty'
+    """).fetchall()
+
+    conn.close()
+
+    return {
+        row[0]
+        for row in rows
+    }
+
+
 def run_candling_sequence(
     light_stabilization_seconds=1
 ):
     """
-    Run the complete SmartHatch candling sequence.
+    Run the complete SmartHatch candling workflow.
 
-    For each batch:
+    For every species batch:
 
         Lights ON
             ↓
         Capture batch image
             ↓
-        Crop into 10 individual egg images
+        Crop 10 tray positions
+            ↓
+        Check if each slot is occupied
+            ↓
+        Occupied → Run ML
+        Empty    → Skip ML
+            ↓
+        Save valid predictions
             ↓
         Lights OFF
-
-    Returns:
-        Dictionary containing batch capture and crop results.
     """
 
     print()
@@ -62,9 +120,30 @@ def run_candling_sequence(
 
     results = []
 
+    occupied_slots = get_occupied_slots()
+
+    print()
+    print(
+        f"Occupied egg slots: "
+        f"{len(occupied_slots)}"
+    )
+
+    if occupied_slots:
+        print(
+            "Slots: "
+            + ", ".join(
+                sorted(occupied_slots)
+            )
+        )
+    else:
+        print(
+            "No occupied egg slots."
+        )
+
     # Safety:
-    # always begin with every candling light OFF.
+    # Always begin with every light OFF.
     all_lights_off()
+
 
     for batch in CANDLING_BATCHES:
 
@@ -75,26 +154,30 @@ def run_candling_sequence(
 
         batch_result = {
             "batch": batch,
-            "success": False
+            "success": False,
+            "crop_count": 0,
+            "analysis_count": 0,
+            "skipped_count": 0,
+            "expected_analysis_count": 0,
+            "crops": []
         }
 
         try:
 
-            # ------------------------------------------
-            # TURN BATCH LIGHTS ON
-            # ------------------------------------------
+            # ==========================================
+            # TURN CANDLING LIGHTS ON
+            # ==========================================
 
             light_on(batch)
 
-            # Allow lighting and future camera exposure
-            # to stabilize.
             sleep(
                 light_stabilization_seconds
             )
 
-            # ------------------------------------------
+
+            # ==========================================
             # CAPTURE BATCH IMAGE
-            # ------------------------------------------
+            # ==========================================
 
             capture_result = capture_image(
                 batch=batch
@@ -105,9 +188,10 @@ def run_candling_sequence(
                 f"{capture_result['filename']}"
             )
 
-            # ------------------------------------------
-            # CROP INTO 10 INDIVIDUAL EGGS
-            # ------------------------------------------
+
+            # ==========================================
+            # CREATE THE 10 SLOT CROPS
+            # ==========================================
 
             crop_result = crop_batch_image(
                 capture_result["image_path"],
@@ -117,128 +201,431 @@ def run_candling_sequence(
             print(
                 f"[CROPPER] "
                 f"{crop_result['crop_count']} "
-                f"{batch.capitalize()} egg crops created"
+                f"{batch.capitalize()} "
+                f"slot crops created"
             )
+
+
+            analyzed_crops = []
+
+            expected_analysis_count = 0
+
+
+            # ==========================================
+            # PROCESS EACH INDIVIDUAL SLOT
+            # ==========================================
 
             for crop in crop_result["crops"]:
 
+                slot_id = crop["slot_id"]
+
+
+                # --------------------------------------
+                # EMPTY SLOT
+                # --------------------------------------
+
+                if slot_id not in occupied_slots:
+
+                    crop["analysis_success"] = False
+                    crop["analysis_skipped"] = True
+
+                    crop["skip_reason"] = (
+                        "Empty egg slot"
+                    )
+
+                    print(
+                        f"[ML] {slot_id}: "
+                        f"SKIPPED - Empty slot"
+                    )
+
+                    analyzed_crops.append(
+                        crop
+                    )
+
+                    continue
+
+
+                # --------------------------------------
+                # OCCUPIED SLOT
+                # --------------------------------------
+
+                expected_analysis_count += 1
+
                 print(
-                    f"          "
-                    f"{crop['slot_id']} "
-                    f"→ {crop['filename']}"
+                    f"[ML] Analyzing {slot_id}..."
                 )
 
+
+                try:
+
+                    prediction = predict_candling(
+                        image_path=
+                            crop["image_path"],
+                        slot_id=
+                            slot_id
+                    )
+
+
+                    prediction_id = (
+                        save_ml_prediction(
+                            slot_id=
+                                slot_id,
+
+                            prediction_type=
+                                "candling",
+
+                            prediction=
+                                prediction[
+                                    "prediction"
+                                ],
+
+                            confidence=
+                                prediction[
+                                    "confidence"
+                                ],
+
+                            model_name=
+                                prediction[
+                                    "model"
+                                ],
+
+                            image_path=
+                                crop[
+                                    "image_path"
+                                ]
+                        )
+                    )
+
+
+                    crop[
+                        "candling_prediction"
+                    ] = prediction[
+                        "prediction"
+                    ]
+
+                    crop[
+                        "candling_confidence"
+                    ] = prediction[
+                        "confidence"
+                    ]
+
+                    crop[
+                        "candling_model"
+                    ] = prediction[
+                        "model"
+                    ]
+
+                    crop[
+                        "prediction_id"
+                    ] = prediction_id
+
+                    crop[
+                        "analysis_success"
+                    ] = True
+
+                    crop[
+                        "analysis_skipped"
+                    ] = False
+
+
+                    print(
+                        f"     {slot_id}: "
+                        f"{prediction['prediction']} "
+                        f"("
+                        f"{prediction['confidence'] * 100:.2f}"
+                        f"%)"
+                    )
+
+
+                except Exception as error:
+
+                    crop[
+                        "analysis_success"
+                    ] = False
+
+                    crop[
+                        "analysis_skipped"
+                    ] = False
+
+                    crop[
+                        "analysis_error"
+                    ] = str(error)
+
+                    print(
+                        f"[ML ERROR] "
+                        f"{slot_id}: "
+                        f"{error}"
+                    )
+
+
+                analyzed_crops.append(
+                    crop
+                )
+
+
+            analysis_count = sum(
+                1
+                for crop in analyzed_crops
+                if crop.get(
+                    "analysis_success",
+                    False
+                )
+            )
+
+
+            skipped_count = sum(
+                1
+                for crop in analyzed_crops
+                if crop.get(
+                    "analysis_skipped",
+                    False
+                )
+            )
+
+
             batch_result = {
-                "batch": batch,
-                "success": True,
+
+                "batch":
+                    batch,
+
+                "success":
+                    (
+                        crop_result[
+                            "crop_count"
+                        ] == 10
+
+                        and
+
+                        analysis_count
+                        == expected_analysis_count
+                    ),
 
                 "image_path":
-                    capture_result["image_path"],
+                    capture_result[
+                        "image_path"
+                    ],
 
                 "filename":
-                    capture_result["filename"],
+                    capture_result[
+                        "filename"
+                    ],
 
                 "captured_at":
-                    capture_result["captured_at"],
+                    capture_result[
+                        "captured_at"
+                    ],
 
                 "crop_count":
-                    crop_result["crop_count"],
+                    crop_result[
+                        "crop_count"
+                    ],
+
+                "analysis_count":
+                    analysis_count,
+
+                "skipped_count":
+                    skipped_count,
+
+                "expected_analysis_count":
+                    expected_analysis_count,
 
                 "crops":
-                    crop_result["crops"]
+                    analyzed_crops
             }
+
 
         except Exception as error:
 
             print(
                 f"[ERROR] "
-                f"{batch.capitalize()} batch failed: "
+                f"{batch.capitalize()} "
+                f"batch failed: "
                 f"{error}"
             )
 
             batch_result = {
-                "batch": batch,
-                "success": False,
-                "error": str(error),
-                "crop_count": 0,
-                "crops": []
+
+                "batch":
+                    batch,
+
+                "success":
+                    False,
+
+                "error":
+                    str(error),
+
+                "crop_count":
+                    0,
+
+                "analysis_count":
+                    0,
+
+                "skipped_count":
+                    0,
+
+                "expected_analysis_count":
+                    0,
+
+                "crops":
+                    []
             }
+
 
         finally:
 
-            # Important:
-            # turn this batch OFF even if capture
-            # or cropping fails.
             try:
-                light_off(batch)
+
+                light_off(
+                    batch
+                )
 
             except Exception as light_error:
 
                 print(
-                    f"[WARNING] Could not turn off "
+                    f"[WARNING] "
+                    f"Could not turn off "
                     f"{batch} lights: "
                     f"{light_error}"
                 )
+
 
         results.append(
             batch_result
         )
 
-    # Final safety shutdown
+
+    # ==============================================
+    # FINAL SAFETY SHUTDOWN
+    # ==============================================
+
     all_lights_off()
 
+
     finished_at = datetime.now()
+
 
     successful_batches = sum(
         1
         for result in results
-        if result.get("success")
+        if result.get(
+            "success",
+            False
+        )
     )
 
+
     total_crops = sum(
-        result.get("crop_count", 0)
+        result.get(
+            "crop_count",
+            0
+        )
         for result in results
     )
+
+
+    total_analyses = sum(
+        result.get(
+            "analysis_count",
+            0
+        )
+        for result in results
+    )
+
+
+    total_skipped = sum(
+        result.get(
+            "skipped_count",
+            0
+        )
+        for result in results
+    )
+
+
+    expected_analyses = len(
+        occupied_slots
+    )
+
 
     print()
     print("=================================")
     print(" Candling Sequence Complete")
     print("=================================")
 
+
     print(
-        f"Started      : "
+        f"Started        : "
         f"{started_at.isoformat(timespec='seconds')}"
     )
 
     print(
-        f"Finished     : "
+        f"Finished       : "
         f"{finished_at.isoformat(timespec='seconds')}"
     )
 
     print(
-        f"Batch Captures: "
+        f"Batch Captures : "
         f"{successful_batches} / 3"
     )
 
     print(
-        f"Egg Crops    : "
+        f"Egg Crops      : "
         f"{total_crops} / 30"
     )
 
+    print(
+        f"Occupied Eggs  : "
+        f"{expected_analyses}"
+    )
+
+    print(
+        f"ML Analyses    : "
+        f"{total_analyses} / "
+        f"{expected_analyses}"
+    )
+
+    print(
+        f"Empty Skipped  : "
+        f"{total_skipped}"
+    )
+
+
     return {
-        "success": successful_batches == 3,
+
+        "success":
+            (
+                successful_batches == 3
+
+                and total_crops == 30
+
+                and total_analyses
+                    == expected_analyses
+            ),
+
         "started_at":
             started_at.isoformat(
                 timespec="seconds"
             ),
+
         "finished_at":
             finished_at.isoformat(
                 timespec="seconds"
             ),
+
         "successful_batches":
             successful_batches,
+
         "total_crops":
             total_crops,
+
+        "occupied_eggs":
+            expected_analyses,
+
+        "total_analyses":
+            total_analyses,
+
+        "total_skipped":
+            total_skipped,
+
         "captures":
             results
     }
