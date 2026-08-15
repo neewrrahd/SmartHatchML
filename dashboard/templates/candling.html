@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>SmartHatch Candling Control</title>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            margin: 0;
+            color: #222;
+        }
+
+        header {
+            background: white;
+            padding: 25px;
+            text-align: center;
+
+            box-shadow:
+                0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        header h1 {
+            margin: 0;
+        }
+
+        header p {
+            margin-top: 8px;
+            color: #666;
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 30px auto;
+            padding: 20px;
+        }
+
+        .card {
+            background: white;
+
+            border-radius: 12px;
+
+            padding: 25px;
+
+            margin-bottom: 20px;
+
+            box-shadow:
+                0 2px 8px rgba(0,0,0,0.10);
+        }
+
+        .status-row {
+            display: flex;
+            justify-content: space-between;
+
+            padding: 10px 0;
+
+            border-bottom: 1px solid #eee;
+        }
+
+        .status-row:last-child {
+            border-bottom: none;
+        }
+
+        .mock {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .success {
+            color: #198754;
+            font-weight: bold;
+        }
+
+        .error {
+            color: #d62828;
+            font-weight: bold;
+        }
+
+        button {
+            background: #222;
+            color: white;
+
+            border: none;
+
+            padding: 12px 20px;
+
+            border-radius: 8px;
+
+            font-size: 16px;
+
+            cursor: pointer;
+        }
+
+        button:hover {
+            opacity: 0.85;
+        }
+
+        .result {
+            margin-top: 20px;
+        }
+
+        .capture {
+            background: #f4f4f4;
+
+            padding: 12px;
+
+            border-radius: 8px;
+
+            margin-top: 10px;
+        }
+
+        .nav-link {
+            display: inline-block;
+
+            margin-top: 15px;
+
+            text-decoration: none;
+
+            color: #333;
+
+            font-weight: bold;
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<header>
+
+    <h1>SmartHatch Candling Control</h1>
+
+    <p>
+        Batch Candling Sequence Controller
+    </p>
+
+</header>
+
+
+
+<div class="container">
+
+
+    <!-- SYSTEM STATUS -->
+
+    <div class="card">
+
+        <h2>Candling System Status</h2>
+
+        <div class="status-row">
+
+            <span>Camera</span>
+
+            <span class="mock">
+                Mock Mode
+            </span>
+
+        </div>
+
+
+        <div class="status-row">
+
+            <span>Candling Lights</span>
+
+            <span class="mock">
+                Mock Mode
+            </span>
+
+        </div>
+
+
+        <div class="status-row">
+
+            <span>Sequence</span>
+
+            <span>
+                Chicken → Duck → Goose
+            </span>
+
+        </div>
+
+    </div>
+
+
+
+    <!-- CANDLING CONTROL -->
+
+    <div class="card">
+
+        <h2>Run Candling Sequence</h2>
+
+        <p>
+            This will simulate the complete SmartHatch
+            batch candling process.
+        </p>
+
+        <form method="POST">
+
+            <button type="submit">
+                Run Candling Sequence
+            </button>
+
+        </form>
+
+
+        {% if result %}
+
+            <div class="result">
+
+                <h3>Sequence Result</h3>
+
+
+                {% if result.success %}
+
+                    <p class="success">
+                        Candling sequence completed successfully.
+                    </p>
+
+                {% else %}
+
+                    <p class="error">
+                        Candling sequence encountered an error.
+                    </p>
+
+                {% endif %}
+
+
+                <p>
+                    <strong>Started:</strong>
+                    {{ result.started_at }}
+                </p>
+
+                <p>
+                    <strong>Finished:</strong>
+                    {{ result.finished_at }}
+                </p>
+
+
+                <h3>Batch Captures</h3>
+
+
+                {% for capture in result.captures %}
+
+                    <div class="capture">
+
+                        {% if capture.success %}
+
+                            <strong>
+                                {{ capture.batch|capitalize }}
+                            </strong>
+
+                            <br>
+
+                            Status:
+                            <span class="success">
+                                Captured
+                            </span>
+
+                            <br>
+
+                            File:
+                            {{ capture.filename }}
+
+                            <br>
+
+                            Time:
+                            {{ capture.captured_at }}
+
+                        {% else %}
+
+                            <span class="error">
+                                {{ capture.error }}
+                            </span>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+        {% endif %}
+
+
+        {% if error %}
+
+            <p class="error">
+                {{ error }}
+            </p>
+
+        {% endif %}
+
+    </div>
+
+
+    <a
+        href="/"
+        class="nav-link"
+    >
+        ← Back to SmartHatch Dashboard
+    </a>
+
+
+</div>
+
+
+</body>
+
+</html>

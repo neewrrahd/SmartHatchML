@@ -21,6 +21,7 @@ if str(PROJECT_DIR) not in sys.path:
     sys.path.insert(0, str(PROJECT_DIR))
 
 from ml.inference import predict_egg_type, get_model_status
+from candling.sequence import run_candling_sequence
 
 def get_eggs():
     conn = sqlite3.connect(DB_PATH)
@@ -400,6 +401,26 @@ def ml_test():
         result=result,
         error=error,
         slots=slots
+    )
+
+@app.route("/candling", methods=["GET", "POST"])
+def candling_control():
+
+    result = None
+    error = None
+
+    if request.method == "POST":
+
+        try:
+            result = run_candling_sequence()
+
+        except Exception as exc:
+            error = str(exc)
+
+    return render_template(
+        "candling.html",
+        result=result,
+        error=error
     )
 
 @app.route("/health")
