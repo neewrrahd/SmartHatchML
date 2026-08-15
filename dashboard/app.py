@@ -1,13 +1,26 @@
 from flask import Flask, render_template, request
+from werkzeug.utils import secure_filename
+
 import sqlite3
+import sys
+
 from pathlib import Path
 from datetime import datetime
+from uuid import uuid4
 
 app = Flask(__name__)
 
 PROJECT_DIR = Path.home() / "SmartHatchML"
 DB_PATH = PROJECT_DIR / "metadata" / "smarthatch.db"
 ESP32_TIMEOUT_SECONDS = 15
+
+UPLOAD_DIR = PROJECT_DIR / "captures" / "uploads"
+UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+
+if str(PROJECT_DIR) not in sys.path:
+    sys.path.insert(0, str(PROJECT_DIR))
+
+from ml.inference import predict_egg_type
 
 def get_eggs():
     conn = sqlite3.connect(DB_PATH)
@@ -247,6 +260,108 @@ def update_environment():
         "last_updated": timestamp
     }
 
+@app.route("/ml-test", methods=["GET", "POST"])
+def ml_test():
+    result = None
+    error = None
+
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+
+    slots = conn.execute("""
+        SELECT slot_id, egg_type
+        FROM eggs
+        ORDER BY slot_id
+    """).fetchall()
+
+    conn.close()
+
+    if request.method == "POST":
+
+        slot_id = request.form.get("slot_id")
+
+        if not slot_id:
+            error = "Please select an egg slot."
+
+        elif "egg_image" not in request.files:
+            error = "No image was uploaded."
+
+        else:
+            uploaded_file = request.files["egg_image"]
+
+            if uploaded_file.filename == "":
+                error = "No image was selected."
+
+            else:
+                safe_name = secure_filename(uploaded_file.filename)
+                extension = Path(safe_name).suffix.lower()
+
+                allowed_extensions = {
+                    ".jpg",
+                    ".jpeg",
+                    ".png",
+                    ".webp"
+                }
+
+                if extension not in allowed_extensions:
+                    error = "Unsupported image format."
+
+                else:
+                    unique_name = (
+                        datetime.now().strftime("%Y%m%d_%H%M%S")
+                        + "_"
+                        + uuid4().hex[:8]
+                        + extension
+                    )
+
+                    image_path = UPLOAD_DIR / unique_name
+
+                    try:
+                        uploaded_file.save(image_path)
+
+                        result = predict_egg_type(image_path)
+
+                        timestamp = datetime.now().isoformat(
+                            timespec="seconds"
+                        )
+
+                        conn = sqlite3.connect(DB_PATH)
+
+                        conn.execute("""
+                            INSERT INTO ml_predictions (
+                                slot_id,
+                                prediction_type,
+                                prediction,
+                                confidence,
+                                model_name,
+                                image_path,
+                                created_at
+                            )
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                        """, (
+                            slot_id,
+                            "egg_type",
+                            result["prediction"],
+                            result["confidence"],
+                            result["model"],
+                            str(image_path),
+                            timestamp
+                        ))
+
+                        conn.commit()
+                        conn.close()
+
+                        result["slot_id"] = slot_id
+
+                    except Exception as exc:
+                        error = str(exc)
+
+    return render_template(
+        "ml_test.html",
+        result=result,
+        error=error,
+        slots=slots
+    )
 
 @app.route("/health")
 def health():

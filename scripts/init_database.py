@@ -24,6 +24,31 @@ def initialize_database():
     )
     """)
 
+        # Machine-learning prediction history
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS ml_predictions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        slot_id TEXT NOT NULL,
+        prediction_type TEXT NOT NULL,
+        prediction TEXT NOT NULL,
+        confidence REAL,
+        model_name TEXT,
+        image_path TEXT,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (slot_id) REFERENCES eggs(slot_id)
+    )
+    """)
+
+    # Helps quickly retrieve the latest prediction for each egg slot
+    cursor.execute("""
+    CREATE INDEX IF NOT EXISTS idx_ml_predictions_slot_type
+    ON ml_predictions (
+        slot_id,
+        prediction_type,
+        created_at
+    )
+    """)
+
     # Environmental monitoring table
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS environment (
