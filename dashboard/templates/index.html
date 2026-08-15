@@ -53,6 +53,32 @@
 
 
         /* =========================
+           QUICK ACTION BUTTONS
+        ========================= */
+
+        .quick-actions {
+            display: flex;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin: 25px 0;
+        }
+
+        .action-button {
+            display: inline-block;
+            padding: 11px 18px;
+            background: #222;
+            color: white;
+            text-decoration: none;
+            border-radius: 8px;
+            font-weight: bold;
+        }
+
+        .action-button:hover {
+            opacity: 0.85;
+        }
+
+
+        /* =========================
            MONITORING CARDS
         ========================= */
 
@@ -272,6 +298,30 @@
 
 
 <div class="container">
+
+
+    <!-- =========================
+         QUICK ACTIONS
+    ========================= -->
+
+    <div class="quick-actions">
+
+        <a
+            href="/ml-test"
+            class="action-button"
+        >
+            ML Test
+        </a>
+
+        <a
+            href="/candling"
+            class="action-button"
+        >
+            Candling Control
+        </a>
+
+    </div>
+
 
 
     <!-- =========================
