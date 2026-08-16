@@ -45,6 +45,10 @@ from ml.prediction_store import (
     save_ml_prediction
 )
 
+from candling.decision import (
+    apply_candling_decision
+)
+
 
 PROJECT_DIR = Path.home() / "SmartHatchML"
 
@@ -297,6 +301,28 @@ def run_candling_sequence(
                     )
 
 
+                    # ==================================
+                    # APPLY AUTOMATIC CANDLING DECISION
+                    # ==================================
+
+                    decision_result = (
+                        apply_candling_decision(
+                            slot_id=
+                                slot_id,
+
+                            prediction=
+                                prediction[
+                                    "prediction"
+                                ],
+
+                            confidence=
+                                prediction[
+                                    "confidence"
+                                ]
+                        )
+                    )
+
+
                     crop[
                         "candling_prediction"
                     ] = prediction[
@@ -320,6 +346,24 @@ def run_candling_sequence(
                     ] = prediction_id
 
                     crop[
+                        "development_status"
+                    ] = decision_result[
+                        "development_status"
+                    ]
+
+                    crop[
+                        "removal_flag"
+                    ] = decision_result[
+                        "removal_flag"
+                    ]
+
+                    crop[
+                        "decision"
+                    ] = decision_result[
+                        "decision"
+                    ]
+
+                    crop[
                         "analysis_success"
                     ] = True
 
@@ -334,6 +378,21 @@ def run_candling_sequence(
                         f"("
                         f"{prediction['confidence'] * 100:.2f}"
                         f"%)"
+                    )
+
+                    print(
+                        f"     Decision: "
+                        f"{decision_result['decision']}"
+                    )
+
+                    print(
+                        f"     Status: "
+                        f"{decision_result['development_status']}"
+                    )
+
+                    print(
+                        f"     Removal Flag: "
+                        f"{decision_result['removal_flag']}"
                     )
 
 
