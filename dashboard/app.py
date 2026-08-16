@@ -86,6 +86,10 @@ from egg_management.manager import (
     replace_egg
 )
 
+from egg_history.history import (
+    get_egg_history
+)
+
 
 # =========================================================
 # EGG DATA
@@ -637,6 +641,35 @@ def dashboard():
 
         reminder_count=
             len(smart_reminders)
+    )
+
+
+# =========================================================
+# EGG HISTORY
+# =========================================================
+
+@app.route(
+    "/egg/<slot_id>/history"
+)
+def egg_history_web(slot_id):
+
+    try:
+
+        history = get_egg_history(
+            slot_id
+        )
+
+    except ValueError as exc:
+
+        return {
+            "status": "error",
+            "message": str(exc)
+        }, 404
+
+
+    return render_template(
+        "egg_history.html",
+        history=history
     )
 
 

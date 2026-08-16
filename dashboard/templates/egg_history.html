@@ -1,0 +1,597 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+
+    <meta charset="UTF-8">
+
+    <meta
+        name="viewport"
+        content="width=device-width, initial-scale=1.0"
+    >
+
+    <title>
+        {{ history.slot_id }} Egg History
+    </title>
+
+    <style>
+
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f4f6f8;
+            color: #222;
+        }
+
+        header {
+            background: white;
+            padding: 25px;
+            text-align: center;
+
+            box-shadow:
+                0 2px 8px rgba(0,0,0,0.08);
+        }
+
+        header h1 {
+            margin: 0;
+            font-size: 30px;
+        }
+
+        header p {
+            margin: 8px 0 0;
+            color: #666;
+        }
+
+        .container {
+            width: 94%;
+            max-width: 1000px;
+            margin: 30px auto;
+        }
+
+
+        /* =========================================
+           NAVIGATION
+        ========================================= */
+
+        .top-actions {
+            margin-bottom: 20px;
+        }
+
+        .back-button {
+            display: inline-block;
+            padding: 10px 16px;
+
+            background: #222;
+            color: white;
+
+            text-decoration: none;
+
+            border-radius: 8px;
+
+            font-weight: bold;
+        }
+
+        .back-button:hover {
+            opacity: 0.85;
+        }
+
+
+        /* =========================================
+           EGG SUMMARY
+        ========================================= */
+
+        .summary-card {
+            background: white;
+            border-radius: 12px;
+
+            padding: 20px;
+
+            margin-bottom: 25px;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.10);
+        }
+
+        .summary-card h2 {
+            margin-top: 0;
+        }
+
+        .summary-grid {
+            display: grid;
+
+            grid-template-columns:
+                repeat(
+                    auto-fit,
+                    minmax(180px, 1fr)
+                );
+
+            gap: 15px;
+
+            margin-top: 18px;
+        }
+
+        .summary-item {
+            background: #f8f9fa;
+
+            border-radius: 8px;
+
+            padding: 14px;
+        }
+
+        .summary-label {
+            color: #777;
+            font-size: 13px;
+
+            margin-bottom: 6px;
+        }
+
+        .summary-value {
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .current-badge {
+            display: inline-block;
+
+            padding: 5px 9px;
+
+            background: #198754;
+            color: white;
+
+            border-radius: 15px;
+
+            font-size: 12px;
+
+            font-weight: bold;
+        }
+
+        .previous-badge {
+            display: inline-block;
+
+            padding: 5px 9px;
+
+            background: #777;
+            color: white;
+
+            border-radius: 15px;
+
+            font-size: 12px;
+
+            font-weight: bold;
+        }
+
+
+        /* =========================================
+           TIMELINE
+        ========================================= */
+
+        .timeline-title {
+            margin-bottom: 20px;
+        }
+
+        .timeline {
+            position: relative;
+
+            margin-left: 15px;
+
+            padding-left: 35px;
+
+            border-left:
+                3px solid #ddd;
+        }
+
+        .timeline-event {
+            position: relative;
+
+            background: white;
+
+            border-radius: 10px;
+
+            padding: 18px;
+
+            margin-bottom: 20px;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.08);
+        }
+
+        .timeline-event::before {
+
+            content: "";
+
+            position: absolute;
+
+            width: 15px;
+            height: 15px;
+
+            border-radius: 50%;
+
+            background: #222;
+
+            left: -44px;
+            top: 22px;
+
+            border:
+                3px solid #f4f6f8;
+        }
+
+        .event-inserted::before {
+            background: #198754;
+        }
+
+        .event-egg_type::before {
+            background: #0d6efd;
+        }
+
+        .event-candling::before {
+            background: #d97706;
+        }
+
+        .event-header {
+            display: flex;
+
+            justify-content:
+                space-between;
+
+            align-items:
+                flex-start;
+
+            gap: 15px;
+
+            flex-wrap: wrap;
+        }
+
+        .event-title {
+            font-size: 17px;
+            font-weight: bold;
+        }
+
+        .event-time {
+            color: #777;
+            font-size: 13px;
+        }
+
+        .event-description {
+            margin-top: 12px;
+
+            font-size: 15px;
+
+            font-weight: bold;
+        }
+
+        .event-details {
+            margin-top: 12px;
+
+            padding-top: 12px;
+
+            border-top:
+                1px solid #eee;
+        }
+
+        .event-details p {
+            margin: 6px 0;
+
+            font-size: 14px;
+        }
+
+        .confidence-good {
+            color: #198754;
+            font-weight: bold;
+        }
+
+        .history-empty {
+            background: white;
+
+            padding: 20px;
+
+            border-radius: 10px;
+
+            color: #777;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.08);
+        }
+
+
+        /* =========================================
+           FOOTER
+        ========================================= */
+
+        footer {
+            text-align: center;
+
+            color: #888;
+
+            padding: 30px;
+        }
+
+    </style>
+
+</head>
+
+
+<body>
+
+
+<header>
+
+    <h1>
+        {{ history.slot_id }} Egg History
+    </h1>
+
+    <p>
+        SmartHatch Egg Development Timeline
+    </p>
+
+</header>
+
+
+
+<div class="container">
+
+
+    <!-- =========================================
+         BACK BUTTON
+    ========================================= -->
+
+    <div class="top-actions">
+
+        <a
+            href="/"
+            class="back-button"
+        >
+            ← Back to Dashboard
+        </a>
+
+    </div>
+
+
+
+    <!-- =========================================
+         EGG SUMMARY
+    ========================================= -->
+
+    <section class="summary-card">
+
+        <h2>
+            Egg Information
+        </h2>
+
+
+        {% if history.is_current %}
+
+            <span class="current-badge">
+                Current Egg
+            </span>
+
+        {% else %}
+
+            <span class="previous-badge">
+                Previous Egg
+            </span>
+
+        {% endif %}
+
+
+        <div class="summary-grid">
+
+
+            <div class="summary-item">
+
+                <div class="summary-label">
+                    Slot
+                </div>
+
+                <div class="summary-value">
+                    {{ history.slot_id }}
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-item">
+
+                <div class="summary-label">
+                    Egg Type
+                </div>
+
+                <div class="summary-value">
+                    {{ history.egg_type }}
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-item">
+
+                <div class="summary-label">
+                    Status
+                </div>
+
+                <div class="summary-value">
+                    {{ history.development_status }}
+                </div>
+
+            </div>
+
+
+
+            <div class="summary-item">
+
+                <div class="summary-label">
+                    Timeline Events
+                </div>
+
+                <div class="summary-value">
+                    {{ history.event_count }}
+                </div>
+
+            </div>
+
+
+        </div>
+
+    </section>
+
+
+
+    <!-- =========================================
+         TIMELINE
+    ========================================= -->
+
+    <h2 class="timeline-title">
+        Timeline
+    </h2>
+
+
+    {% if history.events %}
+
+        <div class="timeline">
+
+
+            {% for event in history.events %}
+
+
+                <div class="
+                    timeline-event
+                    event-{{ event.event_type }}
+                ">
+
+
+                    <div class="event-header">
+
+
+                        <div class="event-title">
+
+                            {% if event.event_type == "inserted" %}
+
+                                🥚 {{ event.title }}
+
+                            {% elif event.event_type == "egg_type" %}
+
+                                🧠 {{ event.title }}
+
+                            {% elif event.event_type == "candling" %}
+
+                                🔦 {{ event.title }}
+
+                            {% else %}
+
+                                {{ event.title }}
+
+                            {% endif %}
+
+                        </div>
+
+
+                        <div class="event-time">
+
+                            {{ event.created_at }}
+
+                        </div>
+
+
+                    </div>
+
+
+
+                    <div class="event-description">
+
+                        {{ event.description }}
+
+                    </div>
+
+
+
+                    {% if
+                        event.confidence is not none
+                        or event.model_name
+                    %}
+
+                        <div class="event-details">
+
+
+                            {% if event.confidence is not none %}
+
+                                <p>
+
+                                    <strong>
+                                        Confidence:
+                                    </strong>
+
+                                    <span class="confidence-good">
+
+                                        {{ "%.2f"|format(
+                                            event.confidence
+                                            * 100
+                                        ) }}%
+
+                                    </span>
+
+                                </p>
+
+                            {% endif %}
+
+
+
+                            {% if event.model_name %}
+
+                                <p>
+
+                                    <strong>
+                                        Model:
+                                    </strong>
+
+                                    {{ event.model_name }}
+
+                                </p>
+
+                            {% endif %}
+
+
+                        </div>
+
+                    {% endif %}
+
+
+                </div>
+
+
+            {% endfor %}
+
+
+        </div>
+
+
+    {% else %}
+
+        <div class="history-empty">
+
+            No history events have been recorded
+            for this egg yet.
+
+        </div>
+
+    {% endif %}
+
+
+</div>
+
+
+
+<footer>
+
+    SmartHatch Raspberry Pi Monitoring System
+
+</footer>
+
+
+</body>
+
+</html>
