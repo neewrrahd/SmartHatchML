@@ -79,6 +79,108 @@
 
 
         /* =========================================
+           SMART REMINDERS
+        ========================================= */
+
+        .reminder-panel {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 25px;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.10);
+        }
+
+        .reminder-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+            margin-bottom: 15px;
+        }
+
+        .reminder-header h2 {
+            margin: 0;
+        }
+
+        .reminder-count {
+            background: #222;
+            color: white;
+            padding: 6px 11px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: bold;
+        }
+
+        .reminder-empty {
+            color: #777;
+            padding: 12px 0 4px;
+        }
+
+        .reminder-list {
+            display: grid;
+            gap: 10px;
+        }
+
+        .reminder-item {
+            border-radius: 9px;
+            padding: 14px;
+
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 15px;
+            flex-wrap: wrap;
+        }
+
+        .priority-1 {
+            background: #fff0f0;
+            border-left: 5px solid #d62828;
+        }
+
+        .priority-2 {
+            background: #fff8e8;
+            border-left: 5px solid #d97706;
+        }
+
+        .reminder-message {
+            font-weight: bold;
+        }
+
+        .reminder-meta {
+            margin-top: 5px;
+            color: #666;
+            font-size: 13px;
+        }
+
+        .reminder-action {
+            display: inline-block;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 7px;
+            font-size: 13px;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        .candling-action {
+            background: #198754;
+            color: white;
+        }
+
+        .inspect-action {
+            background: #d62828;
+            color: white;
+        }
+
+        .reminder-action:hover {
+            opacity: 0.85;
+        }
+
+
+        /* =========================================
            MONITORING
         ========================================= */
 
@@ -179,6 +281,8 @@
                 0 2px 7px rgba(0,0,0,0.10);
 
             border: 2px solid transparent;
+
+            scroll-margin-top: 20px;
         }
 
         .egg-card h3 {
@@ -275,6 +379,46 @@
 
         .candling-unclear {
             color: #777;
+            font-weight: bold;
+        }
+
+
+        /* =========================================
+           INCUBATION SCHEDULE
+        ========================================= */
+
+        .schedule-result {
+            margin-top: 15px;
+            padding-top: 12px;
+            border-top: 1px solid #ddd;
+        }
+
+        .schedule-title {
+            font-weight: bold;
+            margin-bottom: 8px;
+        }
+
+        .schedule-result p {
+            margin: 6px 0;
+            font-size: 14px;
+        }
+
+        .schedule-phase {
+            font-weight: bold;
+        }
+
+        .schedule-warning {
+            color: #d97706;
+            font-weight: bold;
+        }
+
+        .schedule-danger {
+            color: #d62828;
+            font-weight: bold;
+        }
+
+        .schedule-good {
+            color: #198754;
             font-weight: bold;
         }
 
@@ -380,6 +524,143 @@
         </a>
 
     </div>
+
+
+
+    <!-- =========================================
+         SMART REMINDERS
+    ========================================= -->
+
+    <section class="reminder-panel">
+
+        <div class="reminder-header">
+
+            <h2>
+                Smart Reminders
+            </h2>
+
+            <div class="reminder-count">
+
+                {{ reminder_count }}
+                Active
+
+            </div>
+
+        </div>
+
+
+        {% if smart_reminders %}
+
+            <div class="reminder-list">
+
+                {% for reminder in smart_reminders %}
+
+                    <div class="
+                        reminder-item
+                        priority-{{ reminder.priority }}
+                    ">
+
+                        <div>
+
+                            <div class="reminder-message">
+
+                                {% if reminder.reminder_type == "candling" %}
+
+                                    ⚠ {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "candling_soon" %}
+
+                                    ⏳ {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "lockdown" %}
+
+                                    ⚠ {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "lockdown_soon" %}
+
+                                    ⏳ {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "hatch" %}
+
+                                    🐣 {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "hatch_soon" %}
+
+                                    🐣 {{ reminder.message }}
+
+                                {% elif reminder.reminder_type == "overdue" %}
+
+                                    ⚠ {{ reminder.message }}
+
+                                {% else %}
+
+                                    {{ reminder.message }}
+
+                                {% endif %}
+
+                            </div>
+
+
+                            <div class="reminder-meta">
+
+                                {{ reminder.egg_type }}
+
+                                • Day
+                                {{ reminder.current_day }}
+
+                                • {{ reminder.slot_id }}
+
+                            </div>
+
+                        </div>
+
+
+
+                        {% if reminder.action == "candling" %}
+
+                            <a
+                                href="{{ url_for('candling_control') }}"
+                                class="
+                                    reminder-action
+                                    candling-action
+                                "
+                            >
+                                Run Candling
+                            </a>
+
+
+                        {% elif reminder.action == "inspect" %}
+
+                            <a
+                                href="#slot-{{ reminder.slot_id }}"
+                                class="
+                                    reminder-action
+                                    inspect-action
+                                "
+                            >
+                                View Egg
+                            </a>
+
+                        {% endif %}
+
+                    </div>
+
+                {% endfor %}
+
+            </div>
+
+
+        {% else %}
+
+            <div class="reminder-empty">
+
+                No active reminders.
+
+            </div>
+
+        {% endif %}
+
+    </section>
 
 
 
@@ -560,17 +841,21 @@
     {% macro egg_card(egg) %}
 
 
-        <div class="
-            egg-card
+        <div
+            id="slot-{{ egg.slot_id }}"
 
-            {% if egg.removal_flag %}
-                flagged
-            {% endif %}
+            class="
+                egg-card
 
-            {% if egg.development_status == 'Empty' %}
-                empty
-            {% endif %}
-        ">
+                {% if egg.removal_flag %}
+                    flagged
+                {% endif %}
+
+                {% if egg.development_status == 'Empty' %}
+                    empty
+                {% endif %}
+            "
+        >
 
 
             <div class="egg-main-content">
@@ -657,7 +942,9 @@
                 <div class="ml-result">
 
                     <div class="ml-result-title">
+
                         ML Egg Type Analysis
+
                     </div>
 
 
@@ -750,7 +1037,9 @@
                 <div class="candling-result">
 
                     <div class="candling-title">
+
                         Candling Analysis
+
                     </div>
 
 
@@ -767,28 +1056,36 @@
                             {% if egg.ml_candling_status == "developing" %}
 
                                 <span class="candling-developing">
+
                                     Developing
+
                                 </span>
 
 
                             {% elif egg.ml_candling_status == "infertile" %}
 
                                 <span class="candling-infertile">
+
                                     Infertile
+
                                 </span>
 
 
                             {% elif egg.ml_candling_status == "possible_nonviable" %}
 
                                 <span class="candling-nonviable">
+
                                     Possible Non-viable
+
                                 </span>
 
 
                             {% else %}
 
                                 <span class="candling-unclear">
+
                                     Unclear
+
                                 </span>
 
                             {% endif %}
@@ -875,6 +1172,171 @@
                 </div>
 
 
+
+                <!-- =========================================
+                     INCUBATION SCHEDULE
+                ========================================= -->
+
+                {% if egg.schedule %}
+
+                    <div class="schedule-result">
+
+                        <div class="schedule-title">
+
+                            Incubation Schedule
+
+                        </div>
+
+
+                        <p>
+
+                            <strong>
+                                Phase:
+                            </strong>
+
+                            <span class="schedule-phase">
+
+                                {{ egg.schedule.phase }}
+
+                            </span>
+
+                        </p>
+
+
+
+                        {% if egg.schedule.next_candling_day %}
+
+                            <p>
+
+                                <strong>
+                                    Next Candling:
+                                </strong>
+
+                                Day
+                                {{ egg.schedule.next_candling_day }}
+
+                            </p>
+
+
+                            {% if egg.schedule.candling_due_today %}
+
+                                <p class="schedule-warning">
+
+                                    ⚠ Candling due today
+
+                                </p>
+
+
+                            {% elif egg.schedule.days_until_candling is not none %}
+
+                                <p>
+
+                                    {{ egg.schedule.days_until_candling }}
+                                    day(s) remaining
+
+                                </p>
+
+                            {% endif %}
+
+
+                        {% else %}
+
+                            <p>
+
+                                <strong>
+                                    Next Candling:
+                                </strong>
+
+                                Complete
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        <p>
+
+                            <strong>
+                                Lockdown:
+                            </strong>
+
+                            Day
+                            {{ egg.schedule.lockdown_day }}
+
+                        </p>
+
+
+
+                        <p>
+
+                            <strong>
+                                Expected Hatch:
+                            </strong>
+
+                            Day
+                            {{ egg.schedule.expected_hatch_day }}
+
+                        </p>
+
+
+
+                        {% if egg.schedule.in_lockdown %}
+
+                            <p class="schedule-warning">
+
+                                Lockdown Period
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.schedule.hatch_due_today %}
+
+                            <p class="schedule-good">
+
+                                🐣 Expected hatch day today
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.schedule.overdue %}
+
+                            <p class="schedule-danger">
+
+                                ⚠ Expected hatch day has passed
+
+                            </p>
+
+                        {% endif %}
+
+
+
+                        {% if egg.schedule.reminders %}
+
+                            {% for reminder in egg.schedule.reminders %}
+
+                                <p class="schedule-warning">
+
+                                    {{ reminder }}
+
+                                </p>
+
+                            {% endfor %}
+
+                        {% endif %}
+
+
+                    </div>
+
+                {% endif %}
+
+
             </div>
 
 
@@ -893,6 +1355,7 @@
 
                     <form
                         method="POST"
+
                         action="{{ url_for(
                             'insert_egg_web',
                             slot_id=egg.slot_id
@@ -901,6 +1364,7 @@
 
                         <button
                             type="submit"
+
                             class="
                                 egg-button
                                 insert-button
@@ -919,10 +1383,12 @@
 
                     <form
                         method="POST"
+
                         action="{{ url_for(
                             'replace_egg_web',
                             slot_id=egg.slot_id
                         ) }}"
+
                         onsubmit="
                             return confirm(
                                 'Replace the egg in {{ egg.slot_id }}? '
@@ -933,6 +1399,7 @@
 
                         <button
                             type="submit"
+
                             class="
                                 egg-button
                                 replace-button
@@ -949,10 +1416,12 @@
 
                     <form
                         method="POST"
+
                         action="{{ url_for(
                             'remove_egg_web',
                             slot_id=egg.slot_id
                         ) }}"
+
                         onsubmit="
                             return confirm(
                                 'Remove the egg from {{ egg.slot_id }}?'
@@ -962,6 +1431,7 @@
 
                         <button
                             type="submit"
+
                             class="
                                 egg-button
                                 remove-button
