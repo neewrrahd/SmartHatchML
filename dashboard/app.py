@@ -87,7 +87,8 @@ from egg_management.manager import (
 )
 
 from egg_history.history import (
-    get_egg_history
+    get_egg_history,
+    get_available_sessions
 )
 
 
@@ -655,9 +656,75 @@ def egg_history_web(slot_id):
 
     try:
 
-        history = get_egg_history(
+        # ---------------------------------------------
+        # LOAD ALL PHYSICAL EGG SESSIONS
+        # ---------------------------------------------
+
+        sessions = get_available_sessions(
             slot_id
         )
+
+
+        # ---------------------------------------------
+        # OPTIONAL SESSION FROM URL
+        #
+        # Example:
+        # /egg/C01/history?session=<session-id>
+        # ---------------------------------------------
+
+        selected_session = (
+            request.args.get(
+                "session"
+            )
+        )
+
+
+        # ---------------------------------------------
+        # DEFAULT SESSION
+        # ---------------------------------------------
+
+        if selected_session is None:
+
+            # Prefer currently active egg.
+
+            for session in sessions:
+
+                if session["is_current"]:
+
+                    selected_session = (
+                        session[
+                            "egg_session_id"
+                        ]
+                    )
+
+                    break
+
+
+            # If slot is currently empty but has
+            # previous sessions, open newest archive.
+
+            if (
+                selected_session is None
+                and sessions
+            ):
+
+                selected_session = (
+                    sessions[0][
+                        "egg_session_id"
+                    ]
+                )
+
+
+        # ---------------------------------------------
+        # LOAD SELECTED TIMELINE
+        # ---------------------------------------------
+
+        history = get_egg_history(
+            slot_id,
+            egg_session_id=
+                selected_session
+        )
+
 
     except ValueError as exc:
 
@@ -669,7 +736,8 @@ def egg_history_web(slot_id):
 
     return render_template(
         "egg_history.html",
-        history=history
+        history=history,
+        sessions=sessions
     )
 
 

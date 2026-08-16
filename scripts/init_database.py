@@ -1,4 +1,5 @@
 import sqlite3
+
 from pathlib import Path
 
 
@@ -12,49 +13,73 @@ DB_PATH = (
 
 def initialize_database():
 
-    # Make sure metadata directory exists.
+    # =====================================================
+    # MAKE SURE METADATA DIRECTORY EXISTS
+    # =====================================================
+
     DB_PATH.parent.mkdir(
         parents=True,
         exist_ok=True
     )
 
-    conn = sqlite3.connect(DB_PATH)
+
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
     cursor = conn.cursor()
 
 
-    # =========================================
+    # =====================================================
     # EGG TRACKING TABLE
-    # =========================================
+    # =====================================================
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS eggs (
+
             slot_id TEXT PRIMARY KEY,
+
             egg_type TEXT NOT NULL,
+
             date_inserted TEXT,
-            incubation_day INTEGER DEFAULT 0,
-            development_status TEXT DEFAULT 'Empty',
+
+            incubation_day INTEGER
+                DEFAULT 0,
+
+            development_status TEXT
+                DEFAULT 'Empty',
+
             confidence REAL,
-            removal_flag INTEGER DEFAULT 0,
+
+            removal_flag INTEGER
+                DEFAULT 0,
+
             egg_session_id TEXT
         )
     """)
 
 
-    # =========================================
-    # ML PREDICTION HISTORY
-    # =========================================
+    # =====================================================
+    # PERMANENT EGG SESSION ARCHIVE
+    # =====================================================
 
     cursor.execute("""
-        CREATE TABLE IF NOT EXISTS ml_predictions (
-            id INTEGER PRIMARY KEY AUTOINCREMENT,
+        CREATE TABLE IF NOT EXISTS egg_sessions (
+
+            egg_session_id TEXT PRIMARY KEY,
+
             slot_id TEXT NOT NULL,
-            egg_session_id TEXT,
-            prediction_type TEXT NOT NULL,
-            prediction TEXT NOT NULL,
-            confidence REAL,
-            model_name TEXT,
-            image_path TEXT,
-            created_at TEXT NOT NULL,
+
+            egg_type TEXT NOT NULL,
+
+            inserted_at TEXT,
+
+            ended_at TEXT,
+
+            end_reason TEXT,
+
+            session_status TEXT NOT NULL
+                DEFAULT 'active',
 
             FOREIGN KEY (slot_id)
             REFERENCES eggs(slot_id)
@@ -62,7 +87,64 @@ def initialize_database():
     """)
 
 
-    # Lookup by slot/type.
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS
+        idx_egg_sessions_slot
+
+        ON egg_sessions (
+            slot_id,
+            inserted_at
+        )
+    """)
+
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS
+        idx_egg_sessions_status
+
+        ON egg_sessions (
+            session_status
+        )
+    """)
+
+
+    # =====================================================
+    # ML PREDICTION HISTORY
+    # =====================================================
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS ml_predictions (
+
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+
+            slot_id TEXT NOT NULL,
+
+            egg_session_id TEXT,
+
+            prediction_type TEXT NOT NULL,
+
+            prediction TEXT NOT NULL,
+
+            confidence REAL,
+
+            model_name TEXT,
+
+            image_path TEXT,
+
+            created_at TEXT NOT NULL,
+
+            FOREIGN KEY (slot_id)
+            REFERENCES eggs(slot_id),
+
+            FOREIGN KEY (egg_session_id)
+            REFERENCES egg_sessions(egg_session_id)
+        )
+    """)
+
+
+    # =====================================================
+    # ML INDEXES
+    # =====================================================
 
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS
@@ -76,8 +158,6 @@ def initialize_database():
     """)
 
 
-    # Lookup by egg session/type.
-
     cursor.execute("""
         CREATE INDEX IF NOT EXISTS
         idx_ml_predictions_session_type
@@ -90,17 +170,25 @@ def initialize_database():
     """)
 
 
-    # =========================================
+    # =====================================================
     # ENVIRONMENT MONITORING
-    # =========================================
+    # =====================================================
 
     cursor.execute("""
         CREATE TABLE IF NOT EXISTS environment (
+
             id INTEGER PRIMARY KEY,
+
             temperature REAL,
+
             humidity REAL,
-            heater_status TEXT DEFAULT 'Not Connected',
-            fan_status TEXT DEFAULT 'Not Connected',
+
+            heater_status TEXT
+                DEFAULT 'Not Connected',
+
+            fan_status TEXT
+                DEFAULT 'Not Connected',
+
             last_updated TEXT
         )
     """)
@@ -108,12 +196,14 @@ def initialize_database():
 
     cursor.execute("""
         INSERT OR IGNORE INTO environment (
+
             id,
             temperature,
             humidity,
             heater_status,
             fan_status,
             last_updated
+
         )
 
         VALUES (
@@ -127,16 +217,21 @@ def initialize_database():
     """)
 
 
-    # =========================================
+    # =====================================================
     # 30 PERMANENT TRAY POSITIONS
-    # =========================================
+    # =====================================================
 
     slots = []
 
 
-    # Chicken: C01-C10
+    # -----------------------------------------------------
+    # CHICKEN C01-C10
+    # -----------------------------------------------------
 
-    for i in range(1, 11):
+    for i in range(
+        1,
+        11
+    ):
 
         slots.append(
             (
@@ -146,9 +241,14 @@ def initialize_database():
         )
 
 
-    # Duck: D01-D10
+    # -----------------------------------------------------
+    # DUCK D01-D10
+    # -----------------------------------------------------
 
-    for i in range(1, 11):
+    for i in range(
+        1,
+        11
+    ):
 
         slots.append(
             (
@@ -158,9 +258,14 @@ def initialize_database():
         )
 
 
-    # Goose: G01-G10
+    # -----------------------------------------------------
+    # GOOSE G01-G10
+    # -----------------------------------------------------
 
-    for i in range(1, 11):
+    for i in range(
+        1,
+        11
+    ):
 
         slots.append(
             (
@@ -170,16 +275,21 @@ def initialize_database():
         )
 
 
-    for slot_id, egg_type in slots:
+    for (
+        slot_id,
+        egg_type
+    ) in slots:
 
         cursor.execute("""
             INSERT OR IGNORE INTO eggs (
+
                 slot_id,
                 egg_type,
                 incubation_day,
                 development_status,
                 removal_flag,
                 egg_session_id
+
             )
 
             VALUES (
@@ -196,25 +306,158 @@ def initialize_database():
         ))
 
 
+    # =====================================================
+    # BACKFILL CURRENT ACTIVE EGG SESSIONS
+    # =====================================================
+
+    cursor.execute("""
+        INSERT OR IGNORE INTO egg_sessions (
+
+            egg_session_id,
+            slot_id,
+            egg_type,
+            inserted_at,
+            ended_at,
+            end_reason,
+            session_status
+
+        )
+
+        SELECT
+
+            egg_session_id,
+            slot_id,
+            egg_type,
+            date_inserted,
+            NULL,
+            NULL,
+            'active'
+
+        FROM eggs
+
+        WHERE development_status != 'Empty'
+
+          AND egg_session_id IS NOT NULL
+    """)
+
+
+    # =====================================================
+    # MAKE CURRENT SESSIONS ACTIVE
+    # =====================================================
+
+    cursor.execute("""
+        UPDATE egg_sessions
+
+        SET
+            ended_at = NULL,
+            end_reason = NULL,
+            session_status = 'active'
+
+        WHERE egg_session_id IN (
+
+            SELECT egg_session_id
+
+            FROM eggs
+
+            WHERE development_status != 'Empty'
+
+              AND egg_session_id IS NOT NULL
+        )
+    """)
+
+
+    # =====================================================
+    # BACKFILL OLDER SESSIONS FROM ML HISTORY
+    # =====================================================
+
+    cursor.execute("""
+        INSERT OR IGNORE INTO egg_sessions (
+
+            egg_session_id,
+            slot_id,
+            egg_type,
+            inserted_at,
+            ended_at,
+            end_reason,
+            session_status
+
+        )
+
+        SELECT DISTINCT
+
+            mp.egg_session_id,
+            mp.slot_id,
+            e.egg_type,
+            NULL,
+            NULL,
+            NULL,
+            'historical'
+
+        FROM ml_predictions mp
+
+        JOIN eggs e
+
+          ON e.slot_id =
+             mp.slot_id
+
+        WHERE mp.egg_session_id
+              IS NOT NULL
+    """)
+
+
+    # =====================================================
+    # SAVE DATABASE
+    # =====================================================
+
     conn.commit()
 
 
-    # =========================================
-    # VERIFY
-    # =========================================
+    # =====================================================
+    # VERIFY DATABASE
+    # =====================================================
 
     total_slots = cursor.execute("""
         SELECT COUNT(*)
+
         FROM eggs
+    """).fetchone()[0]
+
+
+    total_sessions = cursor.execute("""
+        SELECT COUNT(*)
+
+        FROM egg_sessions
+    """).fetchone()[0]
+
+
+    active_sessions = cursor.execute("""
+        SELECT COUNT(*)
+
+        FROM egg_sessions
+
+        WHERE session_status = 'active'
+    """).fetchone()[0]
+
+
+    total_predictions = cursor.execute("""
+        SELECT COUNT(*)
+
+        FROM ml_predictions
     """).fetchone()[0]
 
 
     conn.close()
 
 
+    # =====================================================
+    # OUTPUT
+    # =====================================================
+
     print(
         "=== SmartHatch Database Initialization ==="
     )
+
+    print()
 
     print(
         f"Database: {DB_PATH}"
@@ -225,11 +468,33 @@ def initialize_database():
     )
 
     print(
+        f"Archived egg sessions: {total_sessions}"
+    )
+
+    print(
+        f"Active egg sessions: {active_sessions}"
+    )
+
+    print(
+        f"ML prediction records: {total_predictions}"
+    )
+
+    print()
+
+    print(
         "Database is ready."
     )
 
     print(
         "Existing egg records were preserved."
+    )
+
+    print(
+        "Existing ML history was preserved."
+    )
+
+    print(
+        "Egg session archive is ready."
     )
 
 

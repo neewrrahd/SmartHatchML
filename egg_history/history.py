@@ -1,11 +1,18 @@
 """
 SmartHatch Egg History
 
-Reads the history of one physical egg session.
+Provides session-aware egg history using the permanent
+egg_sessions archive.
 
-The history is separated using egg_session_id so a
-replacement egg does not inherit the previous egg's
-ML results.
+Each physical egg receives its own egg_session_id.
+
+This module supports:
+- Current egg history
+- Previous egg history
+- Permanent session archive
+- ML prediction timeline
+- Insertion events
+- Removal / replacement events
 """
 
 import sqlite3
@@ -13,7 +20,10 @@ import sqlite3
 from pathlib import Path
 
 
-PROJECT_DIR = Path.home() / "SmartHatchML"
+PROJECT_DIR = (
+    Path.home()
+    / "SmartHatchML"
+)
 
 DB_PATH = (
     PROJECT_DIR
@@ -23,16 +33,28 @@ DB_PATH = (
 
 
 # =========================================================
-# CURRENT SLOT INFORMATION
+# SLOT INFORMATION
 # =========================================================
 
 def get_slot_info(slot_id):
+    """
+    Return current information about one tray slot.
+    """
 
-    slot_id = slot_id.strip().upper()
+    slot_id = (
+        slot_id
+        .strip()
+        .upper()
+    )
 
-    conn = sqlite3.connect(DB_PATH)
 
-    conn.row_factory = sqlite3.Row
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
+    conn.row_factory = (
+        sqlite3.Row
+    )
 
 
     row = conn.execute("""
@@ -47,9 +69,200 @@ def get_slot_info(slot_id):
         FROM eggs
 
         WHERE slot_id = ?
-
     """, (
         slot_id,
+    )).fetchone()
+
+
+    conn.close()
+
+
+    if row is None:
+        return None
+
+
+    return dict(row)
+
+
+# =========================================================
+# AVAILABLE EGG SESSIONS
+# =========================================================
+
+def get_available_sessions(slot_id):
+    """
+    Return every known physical egg session for
+    one tray slot.
+
+    Sessions come from the permanent egg_sessions
+    archive rather than being reconstructed from
+    ML predictions.
+    """
+
+    slot_id = (
+        slot_id
+        .strip()
+        .upper()
+    )
+
+
+    slot = get_slot_info(
+        slot_id
+    )
+
+
+    if slot is None:
+
+        raise ValueError(
+            f"Slot {slot_id} does not exist."
+        )
+
+
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
+    conn.row_factory = (
+        sqlite3.Row
+    )
+
+
+    rows = conn.execute("""
+        SELECT
+            es.egg_session_id,
+            es.slot_id,
+            es.egg_type,
+            es.inserted_at,
+            es.ended_at,
+            es.end_reason,
+            es.session_status,
+
+            COUNT(mp.id)
+                AS prediction_count,
+
+            MIN(mp.created_at)
+                AS first_prediction,
+
+            MAX(mp.created_at)
+                AS last_prediction
+
+        FROM egg_sessions es
+
+        LEFT JOIN ml_predictions mp
+
+          ON mp.egg_session_id =
+             es.egg_session_id
+
+        WHERE es.slot_id = ?
+
+        GROUP BY
+            es.egg_session_id,
+            es.slot_id,
+            es.egg_type,
+            es.inserted_at,
+            es.ended_at,
+            es.end_reason,
+            es.session_status
+
+        ORDER BY
+
+            CASE
+                WHEN es.session_status = 'active'
+                THEN 0
+                ELSE 1
+            END,
+
+            COALESCE(
+                es.inserted_at,
+                first_prediction,
+                ''
+            ) DESC
+    """, (
+        slot_id,
+    )).fetchall()
+
+
+    conn.close()
+
+
+    sessions = []
+
+
+    for number, row in enumerate(
+        rows,
+        start=1
+    ):
+
+        session = dict(row)
+
+
+        session["is_current"] = (
+
+            session["egg_session_id"]
+            == slot["egg_session_id"]
+
+        )
+
+
+        session["display_number"] = (
+            number
+        )
+
+
+        sessions.append(
+            session
+        )
+
+
+    return sessions
+
+
+# =========================================================
+# SESSION INFORMATION
+# =========================================================
+
+def get_session_info(
+    slot_id,
+    egg_session_id
+):
+    """
+    Load one permanent egg session and verify
+    that it belongs to the requested slot.
+    """
+
+    slot_id = (
+        slot_id
+        .strip()
+        .upper()
+    )
+
+
+    conn = sqlite3.connect(
+        DB_PATH
+    )
+
+    conn.row_factory = (
+        sqlite3.Row
+    )
+
+
+    row = conn.execute("""
+        SELECT
+            egg_session_id,
+            slot_id,
+            egg_type,
+            inserted_at,
+            ended_at,
+            end_reason,
+            session_status
+
+        FROM egg_sessions
+
+        WHERE slot_id = ?
+
+          AND egg_session_id = ?
+    """, (
+        slot_id,
+        egg_session_id
     )).fetchone()
 
 
@@ -65,138 +278,6 @@ def get_slot_info(slot_id):
 
 
 # =========================================================
-# AVAILABLE EGG SESSIONS
-# =========================================================
-
-def get_available_sessions(slot_id):
-    """
-    Return all known egg sessions for one tray slot.
-
-    Current and previous sessions are detected from
-    the ML prediction records.
-    """
-
-    slot_id = slot_id.strip().upper()
-
-    slot = get_slot_info(slot_id)
-
-
-    if slot is None:
-
-        raise ValueError(
-            f"Slot {slot_id} does not exist."
-        )
-
-
-    conn = sqlite3.connect(DB_PATH)
-
-    conn.row_factory = sqlite3.Row
-
-
-    rows = conn.execute("""
-        SELECT
-            egg_session_id,
-            MIN(created_at) AS first_recorded,
-            MAX(created_at) AS last_recorded,
-            COUNT(*) AS prediction_count
-
-        FROM ml_predictions
-
-        WHERE slot_id = ?
-
-          AND egg_session_id IS NOT NULL
-
-        GROUP BY egg_session_id
-
-        ORDER BY first_recorded DESC
-
-    """, (
-        slot_id,
-    )).fetchall()
-
-
-    conn.close()
-
-
-    sessions = []
-
-
-    known_session_ids = set()
-
-
-    # -----------------------------------------------------
-    # Sessions already represented by ML records
-    # -----------------------------------------------------
-
-    for row in rows:
-
-        session = dict(row)
-
-        session_id = session[
-            "egg_session_id"
-        ]
-
-
-        known_session_ids.add(
-            session_id
-        )
-
-
-        session["is_current"] = (
-
-            session_id
-            == slot["egg_session_id"]
-
-        )
-
-
-        sessions.append(
-            session
-        )
-
-
-    # -----------------------------------------------------
-    # Current egg may not have ML predictions yet
-    # -----------------------------------------------------
-
-    current_session = slot[
-        "egg_session_id"
-    ]
-
-
-    if (
-        current_session is not None
-
-        and
-
-        current_session not in known_session_ids
-    ):
-
-        sessions.insert(
-            0,
-            {
-                "egg_session_id":
-                    current_session,
-
-                "first_recorded":
-                    slot["date_inserted"],
-
-                "last_recorded":
-                    None,
-
-                "prediction_count":
-                    0,
-
-                "is_current":
-                    True
-            }
-        )
-
-
-    return sessions
-
-
-# =========================================================
 # EGG HISTORY
 # =========================================================
 
@@ -205,13 +286,19 @@ def get_egg_history(
     egg_session_id=None
 ):
     """
-    Return chronological history for one physical egg.
+    Return the chronological history of one
+    physical egg.
 
-    If egg_session_id is omitted, the current egg
-    occupying the slot is used.
+    If egg_session_id is omitted, the currently
+    active egg is used.
     """
 
-    slot_id = slot_id.strip().upper()
+    slot_id = (
+        slot_id
+        .strip()
+        .upper()
+    )
+
 
     slot = get_slot_info(
         slot_id
@@ -225,15 +312,15 @@ def get_egg_history(
         )
 
 
-    # -----------------------------------------------------
-    # Default to current physical egg
-    # -----------------------------------------------------
+    # =====================================================
+    # CHOOSE SESSION
+    # =====================================================
 
     if egg_session_id is None:
 
-        egg_session_id = slot[
-            "egg_session_id"
-        ]
+        egg_session_id = (
+            slot["egg_session_id"]
+        )
 
 
         if egg_session_id is None:
@@ -244,30 +331,22 @@ def get_egg_history(
             )
 
 
-    # -----------------------------------------------------
-    # Verify session belongs to this slot
-    # -----------------------------------------------------
+    # =====================================================
+    # LOAD ARCHIVED SESSION
+    # =====================================================
 
-    conn = sqlite3.connect(DB_PATH)
-
-    conn.row_factory = sqlite3.Row
-
-
-    prediction_exists = conn.execute("""
-        SELECT 1
-
-        FROM ml_predictions
-
-        WHERE slot_id = ?
-
-          AND egg_session_id = ?
-
-        LIMIT 1
-
-    """, (
+    session = get_session_info(
         slot_id,
         egg_session_id
-    )).fetchone()
+    )
+
+
+    if session is None:
+
+        raise ValueError(
+            "Egg session does not belong "
+            f"to slot {slot_id}."
+        )
 
 
     is_current_session = (
@@ -278,25 +357,18 @@ def get_egg_history(
     )
 
 
-    if (
-        prediction_exists is None
+    # =====================================================
+    # LOAD ML PREDICTIONS
+    # =====================================================
 
-        and
+    conn = sqlite3.connect(
+        DB_PATH
+    )
 
-        not is_current_session
-    ):
+    conn.row_factory = (
+        sqlite3.Row
+    )
 
-        conn.close()
-
-        raise ValueError(
-            "Egg session does not belong "
-            f"to slot {slot_id}."
-        )
-
-
-    # -----------------------------------------------------
-    # Load ML history
-    # -----------------------------------------------------
 
     rows = conn.execute("""
         SELECT
@@ -317,7 +389,6 @@ def get_egg_history(
         ORDER BY
             created_at ASC,
             id ASC
-
     """, (
         slot_id,
         egg_session_id
@@ -334,22 +405,10 @@ def get_egg_history(
     # INSERTION EVENT
     # =====================================================
 
-    # Exact insertion time is available for the
-    # currently active egg.
-    #
-    # Historical sessions created before the history
-    # feature may not have an exact insertion record,
-    # so we do not invent one.
-
-    if (
-        is_current_session
-
-        and
-
-        slot["date_inserted"] is not None
-    ):
+    if session["inserted_at"]:
 
         events.append({
+
             "event_type":
                 "inserted",
 
@@ -358,7 +417,7 @@ def get_egg_history(
 
             "description":
                 (
-                    f"{slot['egg_type']} egg "
+                    f"{session['egg_type']} egg "
                     f"inserted into {slot_id}."
                 ),
 
@@ -375,7 +434,7 @@ def get_egg_history(
                 None,
 
             "created_at":
-                slot["date_inserted"]
+                session["inserted_at"]
         })
 
 
@@ -385,7 +444,9 @@ def get_egg_history(
 
     for row in rows:
 
-        prediction = dict(row)
+        prediction = dict(
+            row
+        )
 
 
         prediction_type = (
@@ -394,6 +455,10 @@ def get_egg_history(
             ]
         )
 
+
+        # -------------------------------------------------
+        # HUMAN-READABLE EVENT TITLE
+        # -------------------------------------------------
 
         if prediction_type == "egg_type":
 
@@ -418,6 +483,10 @@ def get_egg_history(
             )
 
 
+        # -------------------------------------------------
+        # HUMAN-READABLE RESULT
+        # -------------------------------------------------
+
         prediction_text = (
             str(
                 prediction[
@@ -430,6 +499,7 @@ def get_egg_history(
 
 
         events.append({
+
             "event_type":
                 prediction_type,
 
@@ -466,16 +536,109 @@ def get_egg_history(
         })
 
 
-    # -----------------------------------------------------
-    # Ensure the final timeline is chronological
-    # -----------------------------------------------------
+    # =====================================================
+    # SESSION END EVENT
+    # =====================================================
+
+    if session["ended_at"]:
+
+        end_reason = (
+            session["end_reason"]
+            or "ended"
+        )
+
+
+        if end_reason == "replaced":
+
+            title = (
+                "Egg Replaced"
+            )
+
+            description = (
+                f"The egg in {slot_id} "
+                f"was replaced."
+            )
+
+            event_type = (
+                "replaced"
+            )
+
+
+        elif end_reason == "removed":
+
+            title = (
+                "Egg Removed"
+            )
+
+            description = (
+                f"The egg was removed "
+                f"from {slot_id}."
+            )
+
+            event_type = (
+                "removed"
+            )
+
+
+        else:
+
+            title = (
+                "Egg Session Ended"
+            )
+
+            description = (
+                f"The egg session in "
+                f"{slot_id} ended."
+            )
+
+            event_type = (
+                "ended"
+            )
+
+
+        events.append({
+
+            "event_type":
+                event_type,
+
+            "title":
+                title,
+
+            "description":
+                description,
+
+            "prediction":
+                None,
+
+            "confidence":
+                None,
+
+            "model_name":
+                None,
+
+            "image_path":
+                None,
+
+            "created_at":
+                session["ended_at"]
+        })
+
+
+    # =====================================================
+    # CHRONOLOGICAL SORT
+    # =====================================================
 
     events.sort(
         key=lambda event: (
-            event["created_at"] or ""
+            event["created_at"]
+            or ""
         )
     )
 
+
+    # =====================================================
+    # RETURN HISTORY
+    # =====================================================
 
     return {
 
@@ -483,7 +646,7 @@ def get_egg_history(
             slot_id,
 
         "egg_type":
-            slot["egg_type"],
+            session["egg_type"],
 
         "egg_session_id":
             egg_session_id,
@@ -491,10 +654,32 @@ def get_egg_history(
         "is_current":
             is_current_session,
 
+        "session_status":
+            session[
+                "session_status"
+            ],
+
+        "inserted_at":
+            session[
+                "inserted_at"
+            ],
+
+        "ended_at":
+            session[
+                "ended_at"
+            ],
+
+        "end_reason":
+            session[
+                "end_reason"
+            ],
+
         "development_status":
             (
                 slot["development_status"]
+
                 if is_current_session
+
                 else "Previous Egg"
             ),
 
@@ -524,12 +709,66 @@ if __name__ == "__main__":
 
     try:
 
+        sessions = (
+            get_available_sessions(
+                slot_id
+            )
+        )
+
+
+        print(
+            "Available Sessions:",
+            len(sessions)
+        )
+
+        print()
+
+
+        for session in sessions:
+
+            print(
+                "Session:",
+                session[
+                    "egg_session_id"
+                ]
+            )
+
+            print(
+                "Current:",
+                session[
+                    "is_current"
+                ]
+            )
+
+            print(
+                "Status:",
+                session[
+                    "session_status"
+                ]
+            )
+
+            print(
+                "Predictions:",
+                session[
+                    "prediction_count"
+                ]
+            )
+
+            print()
+
+
         history = (
             get_egg_history(
                 slot_id
             )
         )
 
+
+        print(
+            "=== Current Egg Timeline ==="
+        )
+
+        print()
 
         print(
             "Slot:",
@@ -542,19 +781,25 @@ if __name__ == "__main__":
         )
 
         print(
-            "Current Session:",
-            history["egg_session_id"]
+            "Session:",
+            history[
+                "egg_session_id"
+            ]
         )
 
         print(
             "Events:",
-            history["event_count"]
+            history[
+                "event_count"
+            ]
         )
 
         print()
 
 
-        for event in history["events"]:
+        for event in history[
+            "events"
+        ]:
 
             print(
                 event["created_at"],

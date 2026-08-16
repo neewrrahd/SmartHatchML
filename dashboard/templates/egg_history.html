@@ -166,6 +166,126 @@
 
 
         /* =========================================
+           EGG SESSION ARCHIVE
+        ========================================= */
+
+        .session-card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 25px;
+
+            box-shadow:
+                0 2px 7px rgba(0,0,0,0.10);
+        }
+
+        .session-card h2 {
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+
+        .session-help {
+            color: #666;
+            margin-top: 0;
+            margin-bottom: 18px;
+        }
+
+        .session-list {
+            display: grid;
+            gap: 12px;
+        }
+
+        .session-row {
+            border: 1px solid #ddd;
+            border-radius: 10px;
+            padding: 15px;
+            background: #fafafa;
+        }
+
+        .session-row.selected {
+            border: 2px solid #0d6efd;
+            background: #f5f9ff;
+        }
+
+        .session-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        .session-title {
+            font-weight: bold;
+            font-size: 16px;
+        }
+
+        .session-id {
+            font-family: monospace;
+            font-size: 12px;
+            color: #666;
+            word-break: break-all;
+            margin-bottom: 10px;
+        }
+
+        .session-meta {
+            display: flex;
+            gap: 15px;
+            flex-wrap: wrap;
+
+            font-size: 13px;
+            color: #555;
+        }
+
+        .session-action {
+            margin-top: 13px;
+        }
+
+        .session-button {
+            display: inline-block;
+
+            padding: 8px 13px;
+
+            background: #0d6efd;
+            color: white;
+
+            border-radius: 7px;
+
+            text-decoration: none;
+            font-weight: bold;
+
+            font-size: 13px;
+        }
+
+        .session-button:hover {
+            opacity: 0.88;
+        }
+
+        .session-viewing {
+            display: inline-block;
+
+            padding: 8px 13px;
+
+            background: #198754;
+            color: white;
+
+            border-radius: 7px;
+
+            font-weight: bold;
+            font-size: 13px;
+        }
+
+        .event-replaced::before {
+            background: #dc3545;
+        }
+
+        .event-removed::before {
+            background: #6c757d;
+        }
+
+
+        /* =========================================
            TIMELINE
         ========================================= */
 
@@ -436,6 +556,182 @@
 
 
         </div>
+
+    </section>
+
+
+
+    <!-- =========================================
+         EGG SESSION ARCHIVE
+    ========================================= -->
+
+    <section class="session-card">
+
+        <h2>
+            Egg Sessions
+        </h2>
+
+        <p class="session-help">
+            Each entry represents one physical egg
+            that has occupied {{ history.slot_id }}.
+        </p>
+
+
+        {% if sessions %}
+
+            <div class="session-list">
+
+
+                {% for session in sessions %}
+
+                    <div class="
+                        session-row
+
+                        {% if
+                            session.egg_session_id
+                            == history.egg_session_id
+                        %}
+                            selected
+                        {% endif %}
+                    ">
+
+
+                        <div class="session-top">
+
+                            <div class="session-title">
+
+                                {% if session.is_current %}
+
+                                    <span class="current-badge">
+                                        Current Egg
+                                    </span>
+
+                                {% else %}
+
+                                    <span class="previous-badge">
+                                        Previous Egg
+                                    </span>
+
+                                {% endif %}
+
+                            </div>
+
+
+                            <strong>
+                                {{ session.prediction_count }}
+                                ML Prediction{% if
+                                    session.prediction_count != 1
+                                %}s{% endif %}
+                            </strong>
+
+                        </div>
+
+
+                        <div class="session-id">
+
+                            Session:
+                            {{ session.egg_session_id }}
+
+                        </div>
+
+
+                        <div class="session-meta">
+
+                            <span>
+                                <strong>Inserted:</strong>
+
+                                {{ session.inserted_at
+                                   or "Unknown" }}
+                            </span>
+
+
+                            {% if session.ended_at %}
+
+                                <span>
+                                    <strong>Ended:</strong>
+
+                                    {{ session.ended_at }}
+                                </span>
+
+                            {% endif %}
+
+
+                            <span>
+                                <strong>Status:</strong>
+
+                                {% if session.is_current %}
+
+                                    Active
+
+                                {% elif session.end_reason %}
+
+                                    {{
+                                        session.end_reason
+                                        | replace("_", " ")
+                                        | title
+                                    }}
+
+                                {% else %}
+
+                                    Historical
+
+                                {% endif %}
+
+                            </span>
+
+                        </div>
+
+
+                        <div class="session-action">
+
+                            {% if
+                                session.egg_session_id
+                                == history.egg_session_id
+                            %}
+
+                                <span class="session-viewing">
+                                    Viewing
+                                </span>
+
+                            {% else %}
+
+                                <a
+                                    class="session-button"
+
+                                    href="{{ url_for(
+                                        'egg_history_web',
+                                        slot_id=
+                                            history.slot_id,
+                                        session=
+                                            session.egg_session_id
+                                    ) }}"
+                                >
+                                    View History
+                                </a>
+
+                            {% endif %}
+
+                        </div>
+
+
+                    </div>
+
+                {% endfor %}
+
+
+            </div>
+
+        {% else %}
+
+            <div class="history-empty">
+
+                No archived egg sessions
+                are available for this slot.
+
+            </div>
+
+        {% endif %}
+
 
     </section>
 
