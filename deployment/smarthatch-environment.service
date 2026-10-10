@@ -1,0 +1,24 @@
+
+[Unit]
+Description=SmartHatch SHT45 Environmental Monitoring
+After=local-fs.target
+ConditionPathExists=/home/smart_hatch_ml/SmartHatchML/config/environment.json
+
+[Service]
+Type=simple
+User=smart_hatch_ml
+
+WorkingDirectory=/home/smart_hatch_ml/SmartHatchML
+
+Environment=PYTHONUNBUFFERED=1
+Environment=SMARTHATCH_SENSOR_MODE=hardware
+
+ExecStart=/home/smart_hatch_ml/SmartHatchML/venv/bin/python -m sensors.monitor_service --run
+
+Restart=on-failure
+RestartSec=10
+
+TimeoutStopSec=20
+
+[Install]
+WantedBy=multi-user.target
