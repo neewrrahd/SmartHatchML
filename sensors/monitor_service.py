@@ -39,6 +39,10 @@ from sensors.environment_status import (
     get_environment_status
 )
 
+from sensors.storage_guard import (
+    check_storage
+)
+
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
 
@@ -105,6 +109,18 @@ def log_one_reading(reading, db_path=DB_PATH):
                 "reason": "Duplicate unavailable state"
             }
 
+    # Prevent SQLite writes when storage is critically low.
+    storage = check_storage(db_path)
+
+    if not storage["write_allowed"]:
+        return {
+            "action": "blocked",
+            "mode": mode,
+            "status": status,
+            "reason": "Low disk space",
+            "free_space_gb": storage["free_space_gb"]
+        }
+
     saved = save_environment_reading(
         reading,
         db_path=db_path
@@ -142,6 +158,7 @@ def monitor_loop(max_cycles=None):
     print()
 
     cycles = 0
+    storage_blocked = False
 
     try:
 
@@ -156,7 +173,26 @@ def monitor_loop(max_cycles=None):
                 reading
             )
 
-            if result["action"] == "saved":
+            if result["action"] == "blocked":
+
+                if not storage_blocked:
+                    print(
+                        "[STORAGE WARNING] Environmental logging "
+                        "paused: less than 1 GiB available.",
+                        flush=True
+                    )
+
+                storage_blocked = True
+
+            elif result["action"] == "saved":
+
+                if storage_blocked:
+                    print(
+                        "[STORAGE OK] Environmental logging resumed.",
+                        flush=True
+                    )
+
+                    storage_blocked = False
 
                 print(
                     f"[{datetime.now().strftime('%H:%M:%S')}] "
