@@ -14,7 +14,7 @@ import sqlite3
 from pathlib import Path
 from datetime import datetime
 
-from migrate_environment_sht45 import (
+from .migrate_environment_sht45 import (
     migrate,
     get_record_counts
 )
