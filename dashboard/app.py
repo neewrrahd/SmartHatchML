@@ -95,6 +95,11 @@ from sensors.environment_status import (
     get_environment_status
 )
 
+from sensors.environment_history import (
+    get_environment_history,
+    PERIODS
+)
+
 
 # =========================================================
 # EGG DATA
@@ -1230,6 +1235,49 @@ def candling_control():
 
         error=
             error
+    )
+
+
+# =========================================================
+# SHT45 ENVIRONMENT HISTORY API
+# =========================================================
+
+@app.route(
+    "/api/environment/history",
+    methods=["GET"]
+)
+def environment_history_api():
+
+    period = request.args.get(
+        "period",
+        "24h"
+    )
+
+    if period not in PERIODS:
+
+        return {
+            "error": "Invalid history period",
+            "allowed_periods": list(PERIODS.keys())
+        }, 400
+
+    # Reads environmental history from SQLite.
+    # Does not modify records or control hardware.
+
+    return get_environment_history(
+        period=period,
+        db_path=DB_PATH
+    )
+
+
+# =========================================================
+# ENVIRONMENT HISTORY PAGE
+# =========================================================
+
+@app.route("/environment-history", methods=["GET"])
+def environment_history_web():
+
+    return render_template(
+        "environment_history.html"
     )
 
 
