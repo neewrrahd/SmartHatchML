@@ -91,6 +91,10 @@ from egg_history.history import (
     get_available_sessions
 )
 
+from sensors.environment_status import (
+    get_environment_status
+)
+
 
 # =========================================================
 # EGG DATA
@@ -404,134 +408,15 @@ def get_eggs():
 
 
 # =========================================================
-# ENVIRONMENT DATA
+# ENVIRONMENT DATA - SHT45
 # =========================================================
 
 def get_environment():
-
-    conn = sqlite3.connect(DB_PATH)
-
-    conn.row_factory = sqlite3.Row
-
-
-    row = conn.execute("""
-        SELECT
-            temperature,
-            humidity,
-            heater_status,
-            fan_status,
-            last_updated
-
-        FROM environment
-
-        WHERE id = 1
-
-    """).fetchone()
-
-
-    conn.close()
-
-
-    if (
-        row is None
-        or row["last_updated"] is None
-    ):
-
-        return {
-
-            "temperature":
-                None,
-
-            "humidity":
-                None,
-
-            "heater":
-                "Disconnected",
-
-            "fan":
-                "Disconnected",
-
-            "last_updated":
-                None,
-
-            "connected":
-                False
-        }
-
-
-    try:
-
-        last_updated = (
-            datetime.fromisoformat(
-                row["last_updated"]
-            )
-        )
-
-
-        elapsed = (
-            datetime.now()
-            - last_updated
-        )
-
-
-        connected = (
-
-            elapsed.total_seconds()
-
-            <= ESP32_TIMEOUT_SECONDS
-
-        )
-
-
-    except ValueError:
-
-        connected = False
-
-
-    if not connected:
-
-        return {
-
-            "temperature":
-                None,
-
-            "humidity":
-                None,
-
-            "heater":
-                "Disconnected",
-
-            "fan":
-                "Disconnected",
-
-            "last_updated":
-                row["last_updated"],
-
-            "connected":
-                False
-        }
-
-
-    return {
-
-        "temperature":
-            row["temperature"],
-
-        "humidity":
-            row["humidity"],
-
-        "heater":
-            row["heater_status"],
-
-        "fan":
-            row["fan_status"],
-
-        "last_updated":
-            row["last_updated"],
-
-        "connected":
-            True
-    }
+    # Uses the same database as the Flask dashboard.
+    # XH-W3001 heater control remains independent.
+    return get_environment_status(
+        db_path=DB_PATH
+    )
 
 
 # =========================================================

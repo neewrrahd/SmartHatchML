@@ -818,24 +818,40 @@
 
 
     <!-- =========================================
-         LAST ENVIRONMENT UPDATE
+         SHT45 ENVIRONMENT STATUS
     ========================================= -->
 
     <div class="last-update">
 
-        <strong>
-            Last Environment Update:
-        </strong>
+        <p>
+            <strong>Sensor:</strong>
+            {{ environment.sensor_source }}
+        </p>
 
-        {% if environment.last_updated %}
+        <p>
+            <strong>Sensor Status:</strong>
+            {{ environment.sensor_status }}
+        </p>
 
-            {{ environment.last_updated }}
+        <p>
+            <strong>Data Source:</strong>
+            {{ environment.data_label }}
+        </p>
 
-        {% else %}
+        <p>
+            <strong>Heater Controller:</strong>
+            XH-W3001 (Independent)
+        </p>
 
-            No data received
+        <p>
+            <strong>Last Environment Update:</strong>
 
-        {% endif %}
+            {% if environment.last_updated %}
+                {{ environment.last_updated }}
+            {% else %}
+                No readings received
+            {% endif %}
+        </p>
 
     </div>
 
