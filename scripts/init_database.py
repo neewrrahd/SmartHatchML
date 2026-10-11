@@ -218,6 +218,30 @@ def initialize_database():
 
 
     # =====================================================
+    # SHT45 ENVIRONMENTAL READING HISTORY
+    # =====================================================
+
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS environment_readings (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            sensor_name TEXT NOT NULL,
+            sensor_mode TEXT NOT NULL,
+            sensor_status TEXT NOT NULL,
+            temperature_c REAL,
+            humidity_percent REAL,
+            measured_at TEXT,
+            recorded_at TEXT NOT NULL
+        )
+    """)
+
+    cursor.execute("""
+        CREATE INDEX IF NOT EXISTS
+        idx_environment_readings_time
+        ON environment_readings (recorded_at)
+    """)
+
+
+    # =====================================================
     # 30 PERMANENT TRAY POSITIONS
     # =====================================================
 
