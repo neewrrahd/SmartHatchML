@@ -1,0 +1,477 @@
+
+/* ==========================================
+   SMARTHATCHML - DASHBOARD STYLESHEET
+========================================== */
+
+
+/* GLOBAL SETTINGS */
+
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+}
+
+:root {
+    --primary: #173b5c;
+    --primary-light: #eaf1f7;
+    --background: #f4f6f9;
+    --surface: #ffffff;
+    --text: #243247;
+    --muted: #8290a2;
+    --border: #e7ebf0;
+    --success: #24865d;
+    --warning: #a17a36;
+    --danger: #c34e4e;
+}
+
+body {
+    background: var(--background);
+    color: var(--text);
+    font-family: Arial, Helvetica, sans-serif;
+    min-height: 100vh;
+}
+
+
+/* ==========================================
+   HEADER
+========================================== */
+
+.header {
+    background: var(--surface);
+    padding: 20px 6%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--border);
+}
+
+.brand {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+}
+
+.brand-icon {
+    width: 46px;
+    height: 46px;
+    background: var(--primary);
+    color: white;
+    display: grid;
+    place-items: center;
+    border-radius: 12px;
+    font-weight: bold;
+    font-size: 15px;
+}
+
+.brand-information h1 {
+    font-size: 20px;
+    font-weight: 700;
+}
+
+.brand-information p {
+    margin-top: 4px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.system-status {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    font-size: 13px;
+    color: var(--muted);
+}
+
+.status-indicator {
+    height: 9px;
+    width: 9px;
+    border-radius: 50%;
+    background: var(--warning);
+}
+
+
+/* ==========================================
+   MAIN CONTAINER
+========================================== */
+
+.container {
+    width: 88%;
+    max-width: 1250px;
+    margin: 38px auto;
+}
+
+
+/* ==========================================
+   WELCOME SECTION
+========================================== */
+
+.welcome {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 25px;
+    margin-bottom: 28px;
+}
+
+.eyebrow {
+    color: #3d789f;
+    font-size: 11px;
+    font-weight: bold;
+    letter-spacing: 1.5px;
+    margin-bottom: 10px;
+}
+
+.welcome h2 {
+    font-size: 30px;
+    margin-bottom: 10px;
+}
+
+.welcome > div:first-child > p:last-child {
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.6;
+    max-width: 650px;
+}
+
+.system-date {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    padding: 17px 22px;
+    border-radius: 10px;
+    min-width: 190px;
+}
+
+.system-date span {
+    display: block;
+    font-size: 10px;
+    color: var(--muted);
+    letter-spacing: 1px;
+    margin-bottom: 8px;
+}
+
+.system-date strong {
+    font-size: 13px;
+    color: var(--primary);
+}
+
+
+/* ==========================================
+   SUMMARY CARDS
+========================================== */
+
+.summary-grid {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-bottom: 24px;
+}
+
+.summary-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 22px;
+    transition: transform 0.2s ease,
+                box-shadow 0.2s ease;
+}
+
+.summary-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 7px 20px rgba(30, 50, 75, 0.06);
+}
+
+.card-label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.5;
+}
+
+.summary-card h3 {
+    margin: 15px 0 7px;
+    font-size: 21px;
+    color: var(--primary);
+}
+
+.summary-card p {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+
+/* ==========================================
+   GENERAL PANELS
+========================================== */
+
+.panel {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 24px;
+    margin-bottom: 22px;
+}
+
+.panel-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 20px;
+}
+
+.panel-heading h3 {
+    font-size: 17px;
+    margin-bottom: 6px;
+}
+
+.panel-heading p {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.5;
+}
+
+.panel-tag {
+    display: inline-block;
+    background: var(--primary-light);
+    color: var(--primary);
+    padding: 7px 11px;
+    border-radius: 6px;
+    font-size: 10px;
+    font-weight: bold;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+}
+
+
+/* ==========================================
+   HARDWARE STATUS
+========================================== */
+
+.hardware-list {
+    display: flex;
+    flex-direction: column;
+}
+
+.hardware-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    padding: 16px 0;
+    border-bottom: 1px solid #edf0f4;
+}
+
+.hardware-item:last-child {
+    border-bottom: none;
+}
+
+.hardware-information {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+}
+
+.hardware-name {
+    font-size: 13px;
+    font-weight: 600;
+}
+
+.hardware-description {
+    font-size: 11px;
+    color: var(--muted);
+}
+
+.status-pending {
+    color: var(--warning);
+    background: #fff8e9;
+    padding: 7px 11px;
+    border-radius: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-align: center;
+}
+
+
+/* ==========================================
+   CLASSIFICATION SECTION
+========================================== */
+
+.classification-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 16px;
+}
+
+.classification-item {
+    padding: 22px;
+    background: #f6f8fb;
+    border: 1px solid #edf0f4;
+    border-radius: 10px;
+}
+
+.classification-icon {
+    width: 35px;
+    height: 35px;
+    display: grid;
+    place-items: center;
+    background: var(--primary-light);
+    color: var(--primary);
+    border-radius: 8px;
+    font-size: 11px;
+    font-weight: bold;
+    margin-bottom: 16px;
+}
+
+.classification-item h4 {
+    font-size: 14px;
+    line-height: 1.5;
+    margin-bottom: 9px;
+}
+
+.classification-item p {
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.6;
+}
+
+
+/* ==========================================
+   MANUAL REVIEW NOTICE
+========================================== */
+
+.notice {
+    background: #fff8e9;
+    border: 1px solid #f4e8c9;
+    padding: 17px;
+    border-radius: 9px;
+    margin-top: 18px;
+}
+
+.notice strong {
+    color: #87682f;
+    font-size: 12px;
+}
+
+.notice p {
+    color: #87682f;
+    font-size: 12px;
+    line-height: 1.7;
+    margin-top: 6px;
+}
+
+
+/* ==========================================
+   INCUBATION EMPTY STATE
+========================================== */
+
+.empty-state {
+    text-align: center;
+    padding: 38px 20px;
+    background: #f8fafc;
+    border: 1px dashed #dce3eb;
+    border-radius: 10px;
+}
+
+.empty-state-icon {
+    width: 45px;
+    height: 45px;
+    display: grid;
+    place-items: center;
+    margin: 0 auto 15px;
+    border-radius: 50%;
+    background: var(--primary-light);
+    color: var(--primary);
+    font-size: 25px;
+}
+
+.empty-state h4 {
+    font-size: 15px;
+    margin-bottom: 9px;
+}
+
+.empty-state p {
+    max-width: 440px;
+    margin: auto;
+    color: var(--muted);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+
+/* ==========================================
+   FOOTER
+========================================== */
+
+.footer {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    padding: 22px 0;
+    color: var(--muted);
+    font-size: 11px;
+}
+
+
+/* ==========================================
+   RESPONSIVE DESIGN
+========================================== */
+
+@media (max-width: 1000px) {
+
+    .summary-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+
+    .container {
+        width: 92%;
+    }
+
+}
+
+
+@media (max-width: 650px) {
+
+    .header {
+        align-items: flex-start;
+        gap: 15px;
+        flex-direction: column;
+    }
+
+    .welcome {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+
+    .system-date {
+        width: 100%;
+    }
+
+    .summary-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .classification-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .panel {
+        padding: 18px;
+    }
+
+    .hardware-item {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .panel-heading {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+
+    .footer {
+        flex-direction: column;
+    }
+
+}

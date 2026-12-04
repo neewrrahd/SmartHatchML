@@ -1,0 +1,454 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="description"
+          content="SmartHatchML chicken egg incubation monitoring system">
+
+    <title>SmartHatchML | Dashboard</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='css/dashboard.css') }}">
+</head>
+
+<body>
+
+    <!-- =====================================
+         HEADER
+    ====================================== -->
+
+    <header class="header">
+
+        <div class="brand">
+
+            <div class="brand-icon">
+                SH
+            </div>
+
+            <div class="brand-information">
+
+                <h1>SmartHatchML</h1>
+
+                <p>Smart Chicken Egg Incubation System</p>
+
+            </div>
+
+        </div>
+
+        <div class="system-status">
+
+            <span class="status-indicator"></span>
+
+            <span id="system-status">
+                Checking system...
+            </span>
+
+        </div>
+
+    </header>
+
+
+    <!-- =====================================
+         MAIN CONTENT
+    ====================================== -->
+
+    <main class="container">
+
+        <!-- Welcome Section -->
+
+        <section class="welcome">
+
+            <div>
+
+                <p class="eyebrow">
+                    INCUBATION MANAGEMENT
+                </p>
+
+                <h2>System Overview</h2>
+
+                <p>
+                    Monitor your incubation environment,
+                    manage chicken egg batches, and review
+                    machine learning-assisted candling results.
+                </p>
+
+            </div>
+
+            <div class="system-date">
+
+                <span>PROJECT STATUS</span>
+
+                <strong>Development Version</strong>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             SUMMARY CARDS
+        ====================================== -->
+
+        <section class="summary-grid">
+
+            <article class="summary-card">
+
+                <span class="card-label">
+                    Maximum Egg Capacity
+                </span>
+
+                <h3>30 Eggs</h3>
+
+                <p>
+                    Chicken eggs per incubation tray
+                </p>
+
+            </article>
+
+
+            <article class="summary-card">
+
+                <span class="card-label">
+                    Environmental Monitoring
+                </span>
+
+                <h3 id="environment-status">
+                    Not Connected
+                </h3>
+
+                <p>
+                    SHT45 temperature and humidity sensor
+                </p>
+
+            </article>
+
+
+            <article class="summary-card">
+
+                <span class="card-label">
+                    Candling System
+                </span>
+
+                <h3 id="candling-status">
+                    Not Installed
+                </h3>
+
+                <p>
+                    12V LED illumination system
+                </p>
+
+            </article>
+
+
+            <article class="summary-card">
+
+                <span class="card-label">
+                    ML Classification
+                </span>
+
+                <h3>MobileNetV2</h3>
+
+                <p>
+                    Model deployment pending
+                </p>
+
+            </article>
+
+        </section>
+
+
+        <!-- =====================================
+             HARDWARE STATUS
+        ====================================== -->
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <div>
+                    <h3>Hardware Status</h3>
+
+                    <p>
+                        Current hardware connection information
+                    </p>
+                </div>
+
+                <span class="panel-tag">
+                    SYSTEM MONITOR
+                </span>
+
+            </div>
+
+
+            <div class="hardware-list">
+
+                <div class="hardware-item">
+
+                    <div class="hardware-information">
+
+                        <span class="hardware-name">
+                            Raspberry Pi 5
+                        </span>
+
+                        <span class="hardware-description">
+                            Main processing unit
+                        </span>
+
+                    </div>
+
+                    <span class="status-pending">
+                        Verification Pending
+                    </span>
+
+                </div>
+
+
+                <div class="hardware-item">
+
+                    <div class="hardware-information">
+
+                        <span class="hardware-name">
+                            USB Webcam
+                        </span>
+
+                        <span class="hardware-description">
+                            Egg image acquisition
+                        </span>
+
+                    </div>
+
+                    <span class="status-pending">
+                        Not Connected
+                    </span>
+
+                </div>
+
+
+                <div class="hardware-item">
+
+                    <div class="hardware-information">
+
+                        <span class="hardware-name">
+                            SHT45 Sensor
+                        </span>
+
+                        <span class="hardware-description">
+                            Temperature and humidity monitoring
+                        </span>
+
+                    </div>
+
+                    <span class="status-pending">
+                        Not Connected
+                    </span>
+
+                </div>
+
+
+                <div class="hardware-item">
+
+                    <div class="hardware-information">
+
+                        <span class="hardware-name">
+                            LED Candling Board
+                        </span>
+
+                        <span class="hardware-description">
+                            Under-tray egg illumination
+                        </span>
+
+                    </div>
+
+                    <span class="status-pending">
+                        Not Installed
+                    </span>
+
+                </div>
+
+
+                <div class="hardware-item">
+
+                    <div class="hardware-information">
+
+                        <span class="hardware-name">
+                            XH-W3001 Controller
+                        </span>
+
+                        <span class="hardware-description">
+                            Independent temperature regulation
+                        </span>
+
+                    </div>
+
+                    <span class="status-pending">
+                        Not Verified
+                    </span>
+
+                </div>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             MACHINE LEARNING CLASSIFICATION
+        ====================================== -->
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <div>
+
+                    <h3>Candling Classification</h3>
+
+                    <p>
+                        MobileNetV2 image classification
+                    </p>
+
+                </div>
+
+                <span class="panel-tag">
+                    MACHINE LEARNING
+                </span>
+
+            </div>
+
+
+            <div class="classification-grid">
+
+                <article class="classification-item">
+
+                    <div class="classification-icon">
+                        01
+                    </div>
+
+                    <h4>
+                        Visible Embryonic Development
+                    </h4>
+
+                    <p>
+                        Candling image classification indicating
+                        visible signs of embryonic development.
+                    </p>
+
+                </article>
+
+
+                <article class="classification-item">
+
+                    <div class="classification-icon">
+                        02
+                    </div>
+
+                    <h4>
+                        No Visible Embryonic Development
+                    </h4>
+
+                    <p>
+                        Candling image classification indicating
+                        no visible signs of embryonic development.
+                    </p>
+
+                </article>
+
+            </div>
+
+
+            <div class="notice">
+
+                <strong>Manual Review Policy</strong>
+
+                <p>
+                    Unclear or low-confidence predictions
+                    will require manual review. The system
+                    will not automatically remove eggs
+                    based solely on machine learning predictions.
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             INCUBATION MANAGEMENT PLACEHOLDER
+        ====================================== -->
+
+        <section class="panel">
+
+            <div class="panel-heading">
+
+                <div>
+
+                    <h3>Incubation Management</h3>
+
+                    <p>
+                        Manage incubation batches and individual eggs.
+                    </p>
+
+                </div>
+
+                <span class="panel-tag">
+                    30-EGG CAPACITY
+                </span>
+
+            </div>
+
+
+            <div class="empty-state">
+
+                <div class="empty-state-icon">
+                    +
+                </div>
+
+                <h4>No Active Incubation Batch</h4>
+
+                <p>
+                    Incubation batch management will become
+                    available once the management module
+                    has been implemented.
+                </p>
+
+            </div>
+
+        </section>
+
+
+        <!-- =====================================
+             FOOTER
+        ====================================== -->
+
+        <footer class="footer">
+
+            <span>
+                SmartHatchML
+                &copy; 2026
+            </span>
+
+            <span>
+                Raspberry Pi 5 Development
+            </span>
+
+        </footer>
+
+    </main>
+
+
+    <!-- =====================================
+         JAVASCRIPT
+    ====================================== -->
+
+    <script src="{{ url_for('static', filename='js/dashboard.js') }}">
+    </script>
+
+</body>
+
+</html>

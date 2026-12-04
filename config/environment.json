@@ -1,9 +1,0 @@
-{
-    "sensor_mode": "hardware",
-    "sensor_name": "SHT45",
-    "read_interval_seconds": 5,
-    "stale_after_seconds": 20,
-    "heater_controller": "XH-W3001",
-    "heater_control_mode": "independent",
-    "heater_status_monitoring": false
-}

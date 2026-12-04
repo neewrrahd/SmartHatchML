@@ -1,31 +1,62 @@
-# Python virtual environment
+# ==========================================
+# SMART HATCH ML - GIT IGNORE
+# ==========================================
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Python virtual environments
 venv/
+.venv/
 
 # Python cache
 __pycache__/
-*.pyc
+*.py[cod]
 *.pyo
 
-# Environment variables / secrets
-.env
-*.env
+# Testing and development
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# SmartHatch captured images and datasets
-captures/
-dataset/
+# Logs
+*.log
+logs/
 
-# Live SmartHatch database
-metadata/*.db
-metadata/*.db-shm
-metadata/*.db-wal
+# Database files
+*.db
+*.sqlite
+*.sqlite3
 
-#Local database backups
-metadata/backups/
+# Captured images and datasets
+data/captures/*
+!data/captures/.gitkeep
+
+data/datasets/*
+!data/datasets/.gitkeep
+
+data/exports/*
+!data/exports/.gitkeep
+
+# Local model training artifacts
+ml/training/runs/
+ml/training/checkpoints/
 
 # Temporary files
-*.log
 *.tmp
-
-# OS/editor junk
+*.bak
 .DS_Store
 Thumbs.db
+
+# Build artifacts
+build/
+dist/
+*.egg-info/
+
+# Legacy project artifacts
+/captures/
+/metadata/
