@@ -60,3 +60,6 @@ dist/
 # Legacy project artifacts
 /captures/
 /metadata/
+
+# Temporary Linux named pipe
+.lgd-nfy0
