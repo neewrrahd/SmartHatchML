@@ -1,0 +1,69 @@
+{
+    "project": "SmartHatchML",
+    "created_at": "2026-12-05T00:04:03.346271+08:00",
+    "source_image": "/home/smart_hatch_ml/SmartHatchML/data/captures/candling1_1080p.jpg",
+    "source_resolution": {
+        "width": 1920,
+        "height": 1080
+    },
+    "models": {
+        "egg_detector": "yolov8n_egg_detector.onnx",
+        "egg_classifier": "SmartHatchML_MobileNetV2_Fertility_Baseline.tflite",
+        "classifier_classes": [
+            "Fertile",
+            "Infertile"
+        ]
+    },
+    "settings": {
+        "yolo_confidence_threshold": 0.25,
+        "yolo_iou_threshold": 0.45,
+        "crop_padding_ratio": 0.08,
+        "mobilenet_input_size": [
+            224,
+            224
+        ],
+        "mobilenet_input_pixel_range": "0-255"
+    },
+    "summary": {
+        "total_detections": 1,
+        "successful_classifications": 1,
+        "classification_errors": 0,
+        "predicted_fertile": 1,
+        "predicted_infertile": 0
+    },
+    "timing_seconds": {
+        "yolo_detection": 0.3434,
+        "mobilenet_classification": 0.0146,
+        "total_pipeline": 0.5139
+    },
+    "eggs": [
+        {
+            "egg_detection_id": 1,
+            "bbox": [
+                940.1178588867188,
+                482.48712158203125,
+                1114.6048583984375,
+                679.2727661132812
+            ],
+            "yolo_confidence": 0.40647390484809875,
+            "crop_path": "/home/smart_hatch_ml/SmartHatchML/data/processed/smarthatch_pipeline/candling1_1080p/20261205_000402/crops/egg_01_conf_0.41.jpg",
+            "crop_dimensions": [
+                203,
+                230
+            ],
+            "class": "Fertile",
+            "class_index": 0,
+            "confidence": 0.7447575926780701,
+            "scores": [
+                0.7447575926780701,
+                0.25524237751960754
+            ],
+            "error": null
+        }
+    ],
+    "output_files": {
+        "annotated_image": "/home/smart_hatch_ml/SmartHatchML/data/processed/smarthatch_pipeline/candling1_1080p/20261205_000402/annotated/candling1_1080p_classified.jpg",
+        "crops_directory": "/home/smart_hatch_ml/SmartHatchML/data/processed/smarthatch_pipeline/candling1_1080p/20261205_000402/crops",
+        "results_json": "/home/smart_hatch_ml/SmartHatchML/data/processed/smarthatch_pipeline/candling1_1080p/20261205_000402/results.json"
+    }
+}

@@ -1,8 +1,10 @@
 from datetime import date
 
 from flask import Blueprint, jsonify, request
+from sqlalchemy.exc import SQLAlchemyError
 
-from database.models import IncubationBatch
+from database.database import db
+from database.models import IncubationBatch, Egg
 
 from app.services.incubation_service import (
     create_incubation_batch,
@@ -14,6 +16,18 @@ incubation_bp = Blueprint(
     "incubation",
     __name__
 )
+
+
+# ==========================================
+# ALLOWED EGG STATUSES
+# ==========================================
+
+ALLOWED_EGG_STATUSES = {
+    "incubating",
+    "hatched",
+    "removed",
+    "archived"
+}
 
 
 # ==========================================
@@ -67,13 +81,9 @@ def create_batch():
         }), 400
 
     batch_code = data.get("batch_code")
-
     egg_count = data.get("egg_count")
-
     start_date = data.get("start_date")
-
     completed_days = data.get("completed_days")
-
     notes = data.get("notes")
 
     # Validate optional notes.
@@ -169,9 +179,12 @@ def create_batch():
 )
 def get_batch(batch_id):
 
-    batch = db_batch = IncubationBatch.query.get(batch_id)
+    batch = db.session.get(
+        IncubationBatch,
+        batch_id
+    )
 
-    if db_batch is None:
+    if batch is None:
 
         return jsonify({
 
@@ -186,5 +199,124 @@ def get_batch(batch_id):
         "success": True,
 
         "batch": serialize_batch(batch)
+
+    }), 200
+
+
+# ==========================================
+# UPDATE INDIVIDUAL EGG STATUS
+# ==========================================
+
+@incubation_bp.route(
+    "/api/eggs/<int:egg_id>/status",
+    methods=["PATCH"]
+)
+def update_egg_status(egg_id):
+
+    data = request.get_json(silent=True)
+
+    # Validate request body.
+
+    if not isinstance(data, dict):
+
+        return jsonify({
+
+            "success": False,
+
+            "error": "A valid JSON request body is required."
+
+        }), 400
+
+    requested_status = data.get("status")
+
+    # Validate status data type.
+
+    if not isinstance(requested_status, str):
+
+        return jsonify({
+
+            "success": False,
+
+            "error": "Egg status must be text."
+
+        }), 400
+
+    requested_status = requested_status.strip().lower()
+
+    # Validate allowed statuses.
+
+    if requested_status not in ALLOWED_EGG_STATUSES:
+
+        return jsonify({
+
+            "success": False,
+
+            "error": (
+                "Invalid egg status. Allowed statuses are: "
+                "incubating, hatched, removed, archived."
+            )
+
+        }), 400
+
+    # Find the individual egg.
+
+    egg = db.session.get(
+        Egg,
+        egg_id
+    )
+
+    if egg is None:
+
+        return jsonify({
+
+            "success": False,
+
+            "error": "Egg record not found."
+
+        }), 404
+
+    # Update and save egg status.
+
+    egg.status = requested_status
+
+    try:
+
+        db.session.commit()
+
+    except SQLAlchemyError:
+
+        db.session.rollback()
+
+        return jsonify({
+
+            "success": False,
+
+            "error": "Unable to save egg status. Please try again."
+
+        }), 500
+
+    # Return updated egg information.
+
+    return jsonify({
+
+        "success": True,
+
+        "message": "Egg status updated successfully.",
+
+        "egg": {
+
+            "id": egg.id,
+
+            "egg_code": egg.egg_code,
+
+            "position": egg.position,
+
+            "status": egg.status,
+
+            "batch_id": egg.batch_id,
+
+            "batch_code": egg.batch.batch_code
+
+        }
 
     }), 200

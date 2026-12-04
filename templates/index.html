@@ -1,454 +1,198 @@
-
 <!DOCTYPE html>
 <html lang="en">
-
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
-    <meta name="description"
-          content="SmartHatchML chicken egg incubation monitoring system">
-
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
-
-    <link rel="stylesheet"
-          href="{{ url_for('static', filename='css/dashboard.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2">
 </head>
-
 <body>
-
-    <!-- =====================================
-         HEADER
-    ====================================== -->
-
-    <header class="header">
-
-        <div class="brand">
-
-            <div class="brand-icon">
-                SH
+<div class="app-layout">
+    <aside class="sidebar" id="sidebar">
+        <a class="brand" href="/" aria-label="SmartHatchML home">
+            <span class="brand-icon">SH</span>
+            <span class="brand-information"><strong>SmartHatchML</strong><small>Chicken Incubation System</small></span>
+        </a>
+        <div class="sidebar-divider"></div>
+        <p class="nav-label">WORKSPACE</p>
+        <nav class="sidebar-nav" aria-label="Main navigation">
+            <button class="nav-link active" type="button" data-page-link="overview" aria-current="page"><span class="nav-icon">▦</span>Overview</button>
+            <button class="nav-link" type="button" data-page-link="batches"><span class="nav-icon">▤</span>Incubation Batches</button>
+            <button class="nav-link" type="button" data-page-link="eggs"><span class="nav-icon">◉</span>Egg Management</button>
+            <button class="nav-link" type="button" data-page-link="candling"><span class="nav-icon">◈</span>Candling &amp; ML</button>
+            <button class="nav-link" type="button" data-page-link="environment"><span class="nav-icon">⌁</span>Environment Monitoring</button>
+            <p class="nav-label nav-label-spaced">SYSTEM</p>
+            <button class="nav-link" type="button" data-page-link="history"><span class="nav-icon">◷</span>Activity History</button>
+            <button class="nav-link" type="button" data-page-link="settings"><span class="nav-icon">⚙</span>Settings</button>
+        </nav>
+        <div class="sidebar-bottom">
+            <div class="sidebar-system-card">
+                <div class="sidebar-system-heading"><span class="status-indicator"></span><strong>Local System</strong></div>
+                <small id="sidebar-system-status">Checking backend...</small>
             </div>
-
-            <div class="brand-information">
-
-                <h1>SmartHatchML</h1>
-
-                <p>Smart Chicken Egg Incubation System</p>
-
-            </div>
-
+            <div class="sidebar-version"><span>SmartHatchML</span><span>Development Version</span></div>
         </div>
+    </aside>
 
-        <div class="system-status">
+    <div class="sidebar-overlay" id="sidebar-overlay"></div>
 
-            <span class="status-indicator"></span>
-
-            <span id="system-status">
-                Checking system...
-            </span>
-
-        </div>
-
-    </header>
-
-
-    <!-- =====================================
-         MAIN CONTENT
-    ====================================== -->
-
-    <main class="container">
-
-        <!-- Welcome Section -->
-
-        <section class="welcome">
-
-            <div>
-
-                <p class="eyebrow">
-                    INCUBATION MANAGEMENT
-                </p>
-
-                <h2>System Overview</h2>
-
-                <p>
-                    Monitor your incubation environment,
-                    manage chicken egg batches, and review
-                    machine learning-assisted candling results.
-                </p>
-
-            </div>
-
-            <div class="system-date">
-
-                <span>PROJECT STATUS</span>
-
-                <strong>Development Version</strong>
-
-            </div>
-
-        </section>
-
-
-        <!-- =====================================
-             SUMMARY CARDS
-        ====================================== -->
-
-        <section class="summary-grid">
-
-            <article class="summary-card">
-
-                <span class="card-label">
-                    Maximum Egg Capacity
-                </span>
-
-                <h3>30 Eggs</h3>
-
-                <p>
-                    Chicken eggs per incubation tray
-                </p>
-
-            </article>
-
-
-            <article class="summary-card">
-
-                <span class="card-label">
-                    Environmental Monitoring
-                </span>
-
-                <h3 id="environment-status">
-                    Not Connected
-                </h3>
-
-                <p>
-                    SHT45 temperature and humidity sensor
-                </p>
-
-            </article>
-
-
-            <article class="summary-card">
-
-                <span class="card-label">
-                    Candling System
-                </span>
-
-                <h3 id="candling-status">
-                    Not Installed
-                </h3>
-
-                <p>
-                    12V LED illumination system
-                </p>
-
-            </article>
-
-
-            <article class="summary-card">
-
-                <span class="card-label">
-                    ML Classification
-                </span>
-
-                <h3>MobileNetV2</h3>
-
-                <p>
-                    Model deployment pending
-                </p>
-
-            </article>
-
-        </section>
-
-
-        <!-- =====================================
-             HARDWARE STATUS
-        ====================================== -->
-
-        <section class="panel">
-
-            <div class="panel-heading">
-
-                <div>
-                    <h3>Hardware Status</h3>
-
-                    <p>
-                        Current hardware connection information
-                    </p>
+    <div class="main-shell">
+        <header class="topbar">
+            <div class="topbar-left">
+                <button class="icon-button sidebar-toggle" id="sidebar-toggle" type="button" aria-label="Open navigation">☰</button>
+                <div class="topbar-heading">
+                    <p class="breadcrumb">SmartHatchML <span>/</span> <span id="current-breadcrumb">Overview</span></p>
+                    <h1 id="page-title">System Overview</h1>
                 </div>
-
-                <span class="panel-tag">
-                    SYSTEM MONITOR
-                </span>
-
             </div>
+            <div class="topbar-actions">
+                <div class="system-status"><span class="status-indicator"></span><span id="system-status">Checking system...</span></div>
+                <span class="version-chip">Development</span>
+            </div>
+        </header>
 
+        <main class="page-content">
+            <!-- OVERVIEW -->
+            <section class="page-section active" data-page-panel="overview">
+                <div class="page-intro">
+                    <div><p class="eyebrow">INCUBATION MANAGEMENT</p><h2>Welcome to SmartHatchML</h2><p>Monitor your incubation system, manage chicken egg batches, and review machine learning-assisted candling information.</p></div>
+                    <button class="button button-primary" id="overview-create-batch" type="button">+ Create New Batch</button>
+                </div>
+                <div class="stat-grid">
+                    <article class="stat-card"><div class="stat-card-top"><span class="stat-icon">▣</span><span class="stat-caption">FIXED CAPACITY</span></div><strong class="stat-value">30</strong><span class="stat-label">Eggs per tray</span><span class="stat-footnote">Chicken eggs only</span></article>
+                    <article class="stat-card"><div class="stat-card-top"><span class="stat-icon">▤</span><span class="stat-caption">DATABASE RECORDS</span></div><strong class="stat-value" id="overview-batch-count">0</strong><span class="stat-label">Registered batches</span><span class="stat-footnote">Retrieved from the batch database</span></article>
+                    <article class="stat-card"><div class="stat-card-top"><span class="stat-icon">◷</span><span class="stat-caption">CURRENT WORK</span></div><strong class="stat-value" id="overview-active-count">0</strong><span class="stat-label">Active batches</span><span class="stat-footnote">Based on registered batch status</span></article>
+                    <article class="stat-card"><div class="stat-card-top"><span class="stat-icon">◉</span><span class="stat-caption">BATCH RECORDS</span></div><strong class="stat-value" id="overview-egg-count">0</strong><span class="stat-label">Registered eggs</span><span class="stat-footnote">Across all registered batches</span></article>
+                </div>
+                <div class="overview-grid">
+                    <section class="panel">
+                        <div class="panel-heading"><div><h3>Current Incubation</h3><p>Selected batch overview</p></div><button class="text-button" type="button" data-page-target="batches">View batches →</button></div>
+                        <div id="overview-current-batch-content" class="current-batch-content" hidden>
+                            <div class="current-batch-top"><div><span class="detail-eyebrow">SELECTED BATCH</span><h4 id="overview-current-batch-code">—</h4></div><span id="overview-current-batch-status" class="status-badge status-active">Active</span></div>
+                            <div class="current-batch-stats"><div><span>Incubation progress</span><strong id="overview-current-batch-day">Day —</strong></div><div><span>Egg quantity</span><strong id="overview-current-batch-eggs">— eggs registered</strong></div></div>
+                        </div>
+                        <div id="overview-current-batch-empty" class="empty-state compact-empty"><div class="empty-state-icon">+</div><h4>No selected batch</h4><p>Create a batch or select an existing batch to see its incubation progress here.</p><button class="button button-secondary button-small" type="button" data-page-target="batches">Open Incubation Batches</button></div>
+                    </section>
+                    <section class="panel">
+                        <div class="panel-heading"><div><h3>Hardware Status</h3><p>Connection status reported by the system</p></div><span class="panel-tag">SYSTEM MONITOR</span></div>
+                        <div class="hardware-list">
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Raspberry Pi 5</span><span class="hardware-description">Main processing unit</span></div><span class="status-badge status-pending" id="hardware-pi-status">Verification Pending</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">USB Webcam</span><span class="hardware-description">Egg image acquisition</span></div><span class="status-badge status-pending" id="hardware-camera-status">Not Connected</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">SHT45 Sensor</span><span class="hardware-description">Temperature and humidity monitoring</span></div><span class="status-badge status-pending" id="hardware-sht45-status">Not Connected</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">LED Candling Board</span><span class="hardware-description">Under-tray egg illumination</span></div><span class="status-badge status-pending" id="hardware-led-status">Not Installed</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">XH-W3001 Controller</span><span class="hardware-description">Independent temperature regulation</span></div><span class="status-badge status-pending" id="hardware-controller-status">Not Verified</span></div>
+                        </div>
+                    </section>
+                </div>
+                <section class="panel recent-panel">
+                    <div class="panel-heading"><div><h3>Registered Incubation Batches</h3><p>Available batch records from the database</p></div><button class="text-button" type="button" data-page-target="batches">Manage batches →</button></div>
+                    <div id="overview-recent-batches" class="recent-batches-list"><div class="loading-state">Loading registered batches...</div></div>
+                </section>
+            </section>
 
-            <div class="hardware-list">
-
-                <div class="hardware-item">
-
-                    <div class="hardware-information">
-
-                        <span class="hardware-name">
-                            Raspberry Pi 5
-                        </span>
-
-                        <span class="hardware-description">
-                            Main processing unit
-                        </span>
-
+            <!-- INCUBATION BATCHES -->
+            <section class="page-section" data-page-panel="batches" hidden>
+                <div class="page-intro"><div><p class="eyebrow">BATCH MANAGEMENT</p><h2>Incubation Batches</h2><p>Create and monitor chicken egg batches, including incubation day and individual egg records.</p></div><span class="capacity-chip">30-EGG TRAY CAPACITY</span></div>
+                <section class="panel incubation-panel" id="incubation-panel">
+                    <div class="panel-heading"><div><h3>Batch Management</h3><p>Register a new incubation batch or select an existing record.</p></div><button class="button button-primary" id="toggle-batch-form" type="button">+ New Batch</button></div>
+                    <div id="batch-feedback" class="form-feedback" role="status" aria-live="polite" hidden></div>
+                    <section class="batch-form-panel" id="batch-form-panel" hidden>
+                        <div class="form-heading"><h4>Create Incubation Batch</h4><p>Register a new group of chicken eggs.</p></div>
+                        <form id="batch-form">
+                            <div class="form-grid">
+                                <div class="form-field"><label for="batch-code">Batch Code</label><input type="text" id="batch-code" name="batch_code" maxlength="40" placeholder="Example: SH-2026-001" autocomplete="off" required></div>
+                                <div class="form-field"><label for="egg-count">Number of Eggs</label><input type="number" id="egg-count" name="egg_count" min="1" max="30" step="1" value="30" required><small>Maximum capacity: 30 chicken eggs.</small></div>
+                                <div class="form-field full-width"><label for="start-method">Incubation Starting Method</label><select id="start-method" name="start_method"><option value="start_date">Start a new incubation</option><option value="completed_days">Register an existing incubation</option></select></div>
+                                <div class="form-field" id="start-date-field"><label for="start-date">Original Start Date</label><input type="date" id="start-date" name="start_date" required><small>The selected date will be considered Day 1.</small></div>
+                                <div class="form-field" id="completed-days-field" hidden><label for="completed-days">Completed Incubation Days</label><input type="number" id="completed-days" name="completed_days" min="0" step="1" placeholder="Example: 6"><small>6 completed days means the eggs are on Day 7.</small></div>
+                                <div class="form-field full-width"><label for="batch-notes">Notes (Optional)</label><textarea id="batch-notes" name="notes" rows="3" placeholder="Additional information about this batch..."></textarea></div>
+                            </div>
+                            <div class="form-actions"><button class="button button-secondary" id="cancel-batch" type="button">Cancel</button><button class="button button-primary" id="submit-batch" type="submit">Create Batch</button></div>
+                        </form>
+                    </section>
+                    <div class="incubation-layout">
+                        <section class="batch-list-section">
+                            <div class="subsection-heading"><div><h4>Registered Batches</h4><p>Select a batch to view its details.</p></div><button class="button button-small button-secondary" id="refresh-batches" type="button">Refresh</button></div>
+                            <div id="batch-count" class="batch-count">Loading batches...</div>
+                            <div id="batch-list" class="batch-list"><div class="loading-state">Loading incubation batches...</div></div>
+                        </section>
+                        <section class="batch-detail-section">
+                            <div class="subsection-heading"><div><h4>Batch Details</h4><p>Incubation progress and egg positions.</p></div></div>
+                            <div id="batch-detail" class="batch-detail"><div class="empty-state"><div class="empty-state-icon">30</div><h4>Select an Incubation Batch</h4><p>Choose a registered batch to view its incubation day and individual egg records.</p></div></div>
+                        </section>
                     </div>
+                </section>
+            </section>
 
-                    <span class="status-pending">
-                        Verification Pending
-                    </span>
-
-                </div>
-
-
-                <div class="hardware-item">
-
-                    <div class="hardware-information">
-
-                        <span class="hardware-name">
-                            USB Webcam
-                        </span>
-
-                        <span class="hardware-description">
-                            Egg image acquisition
-                        </span>
-
+            <!-- EGG MANAGEMENT -->
+            <section class="page-section" data-page-panel="eggs" hidden>
+                <div class="page-intro"><div><p class="eyebrow">INDIVIDUAL EGG TRACKING</p><h2>Egg Management</h2><p>View registered egg positions and their current records in the selected incubation batch.</p></div><button class="button button-secondary" type="button" data-page-target="batches">Select Batch</button></div>
+                <section class="panel">
+                    <div class="panel-heading"><div><h3>30-Position Egg Tray</h3><p>Each position reflects the selected batch's stored egg record.</p></div><span class="capacity-chip">30 POSITIONS</span></div>
+                    <div id="egg-management-empty" class="empty-state"><div class="empty-state-icon">◉</div><h4>No batch selected</h4><p>Select an incubation batch first to display its individual egg positions.</p><button class="button button-primary button-small" type="button" data-page-target="batches">Open Incubation Batches</button></div>
+                    <div id="egg-management-content" hidden>
+                        <div class="egg-management-summary"><div><span class="detail-eyebrow">SELECTED BATCH</span><h4 id="egg-management-batch">—</h4></div><div class="egg-management-meta"><strong id="egg-management-day">Day —</strong><span id="egg-management-total">0 / 30 eggs registered</span></div></div>
+                        <div id="egg-management-grid" class="egg-grid egg-management-grid"></div>
+                        <div class="egg-legend"><span><i class="legend-dot legend-incubating"></i>Incubating</span><span><i class="legend-dot legend-hatched"></i>Hatched</span><span><i class="legend-dot legend-removed"></i>Removed</span><span><i class="legend-dot legend-archived"></i>Archived</span><span><i class="legend-dot legend-empty"></i>Unused position</span></div>
                     </div>
+                </section>
+            </section>
 
-                    <span class="status-pending">
-                        Not Connected
-                    </span>
-
-                </div>
-
-
-                <div class="hardware-item">
-
-                    <div class="hardware-information">
-
-                        <span class="hardware-name">
-                            SHT45 Sensor
-                        </span>
-
-                        <span class="hardware-description">
-                            Temperature and humidity monitoring
-                        </span>
-
+            <!-- CANDLING AND ML -->
+            <section class="page-section" data-page-panel="candling" hidden>
+                <div class="page-intro"><div><p class="eyebrow">IMAGE-BASED CLASSIFICATION</p><h2>Candling &amp; Machine Learning</h2><p>Review the intended candling classification categories and current model deployment status.</p></div><span class="capacity-chip">MOBILENETV2</span></div>
+                <section class="panel">
+                    <div class="panel-heading"><div><h3>Classification Categories</h3><p>Two classification outcomes currently defined for the project.</p></div><span class="panel-tag">MACHINE LEARNING</span></div>
+                    <div class="classification-grid">
+                        <article class="classification-item"><div class="classification-icon">01</div><h4>Visible Embryonic Development</h4><p>Candling image classification indicating visible signs of embryonic development.</p></article>
+                        <article class="classification-item"><div class="classification-icon">02</div><h4>No Visible Embryonic Development</h4><p>Candling image classification indicating no visible signs of embryonic development.</p></article>
                     </div>
+                    <div class="model-status-card"><div><span class="detail-eyebrow">MODEL DEPLOYMENT</span><h4>MobileNetV2</h4><p>Model deployment is pending. Classification results will appear here when the inference workflow is connected.</p></div><span class="status-badge status-pending">Model Deployment Pending</span></div>
+                    <div class="notice"><strong>Manual Review Policy</strong><p>Unclear or low-confidence predictions will require manual review. The system will not automatically remove eggs based solely on machine learning predictions.</p></div>
+                </section>
+            </section>
 
-                    <span class="status-pending">
-                        Not Connected
-                    </span>
-
-                </div>
-
-
-                <div class="hardware-item">
-
-                    <div class="hardware-information">
-
-                        <span class="hardware-name">
-                            LED Candling Board
-                        </span>
-
-                        <span class="hardware-description">
-                            Under-tray egg illumination
-                        </span>
-
+            <!-- ENVIRONMENT MONITORING -->
+            <section class="page-section" data-page-panel="environment" hidden>
+                <div class="page-intro"><div><p class="eyebrow">INCUBATION CONDITIONS</p><h2>Environment Monitoring</h2><p>Monitor temperature and humidity sensor connectivity for the incubation system.</p></div><span class="capacity-chip">SHT45 SENSOR</span></div>
+                <section class="panel">
+                    <div class="panel-heading"><div><h3>Environmental Readings</h3><p>Live readings will be displayed when the sensor data endpoint is implemented.</p></div><span class="status-badge status-pending" id="environment-page-status">Not Connected</span></div>
+                    <div class="environment-metric-grid">
+                        <article class="environment-metric"><span class="metric-symbol">°C</span><span class="metric-label">Temperature</span><strong id="environment-temperature">—</strong><small>Waiting for sensor data</small></article>
+                        <article class="environment-metric"><span class="metric-symbol">%</span><span class="metric-label">Relative Humidity</span><strong id="environment-humidity">—</strong><small>Waiting for sensor data</small></article>
                     </div>
+                    <div class="notice neutral-notice"><strong>Sensor data availability</strong><p>The current health API reports whether the SHT45 is connected, but it does not provide temperature or humidity readings. The dashboard will not display simulated measurements.</p></div>
+                </section>
+            </section>
 
-                    <span class="status-pending">
-                        Not Installed
-                    </span>
+            <!-- ACTIVITY HISTORY -->
+            <section class="page-section" data-page-panel="history" hidden>
+                <div class="page-intro"><div><p class="eyebrow">SYSTEM RECORDS</p><h2>Activity History</h2><p>Review system events and incubation activity.</p></div></div>
+                <section class="panel"><div class="empty-state history-empty-state"><div class="empty-state-icon">◷</div><h4>Activity History Not Yet Connected</h4><p>The current backend does not expose an activity-log endpoint. Batch records remain available under Incubation Batches; historical event entries will appear here when logging is implemented.</p></div></section>
+            </section>
 
-                </div>
-
-
-                <div class="hardware-item">
-
-                    <div class="hardware-information">
-
-                        <span class="hardware-name">
-                            XH-W3001 Controller
-                        </span>
-
-                        <span class="hardware-description">
-                            Independent temperature regulation
-                        </span>
-
+            <!-- SETTINGS -->
+            <section class="page-section" data-page-panel="settings" hidden>
+                <div class="page-intro"><div><p class="eyebrow">APPLICATION CONFIGURATION</p><h2>System Settings</h2><p>Review the current project configuration and system components.</p></div><span class="capacity-chip">READ-ONLY OVERVIEW</span></div>
+                <section class="panel">
+                    <div class="panel-heading"><div><h3>Project Configuration</h3><p>Current configuration based on the SmartHatchML project setup.</p></div></div>
+                    <div class="settings-list">
+                        <div class="settings-row"><div><strong>Egg type</strong><small>Supported incubation subject</small></div><span>Chicken eggs only</span></div>
+                        <div class="settings-row"><div><strong>Maximum tray capacity</strong><small>Individual egg positions</small></div><span>30 eggs</span></div>
+                        <div class="settings-row"><div><strong>Main processing unit</strong><small>Central computing device</small></div><span>Raspberry Pi 5</span></div>
+                        <div class="settings-row"><div><strong>ML architecture</strong><small>Planned image classification model</small></div><span>MobileNetV2</span></div>
+                        <div class="settings-row"><div><strong>Environmental sensor</strong><small>Temperature and humidity</small></div><span>SHT45</span></div>
+                        <div class="settings-row"><div><strong>Temperature controller</strong><small>Independent temperature regulation</small></div><span>XH-W3001</span></div>
                     </div>
+                    <div class="notice neutral-notice"><strong>Configuration editing</strong><p>These values are shown for reference. The current backend does not provide settings-management endpoints, so this page does not make configuration changes.</p></div>
+                </section>
+            </section>
+        </main>
 
-                    <span class="status-pending">
-                        Not Verified
-                    </span>
-
-                </div>
-
-            </div>
-
-        </section>
-
-
-        <!-- =====================================
-             MACHINE LEARNING CLASSIFICATION
-        ====================================== -->
-
-        <section class="panel">
-
-            <div class="panel-heading">
-
-                <div>
-
-                    <h3>Candling Classification</h3>
-
-                    <p>
-                        MobileNetV2 image classification
-                    </p>
-
-                </div>
-
-                <span class="panel-tag">
-                    MACHINE LEARNING
-                </span>
-
-            </div>
-
-
-            <div class="classification-grid">
-
-                <article class="classification-item">
-
-                    <div class="classification-icon">
-                        01
-                    </div>
-
-                    <h4>
-                        Visible Embryonic Development
-                    </h4>
-
-                    <p>
-                        Candling image classification indicating
-                        visible signs of embryonic development.
-                    </p>
-
-                </article>
-
-
-                <article class="classification-item">
-
-                    <div class="classification-icon">
-                        02
-                    </div>
-
-                    <h4>
-                        No Visible Embryonic Development
-                    </h4>
-
-                    <p>
-                        Candling image classification indicating
-                        no visible signs of embryonic development.
-                    </p>
-
-                </article>
-
-            </div>
-
-
-            <div class="notice">
-
-                <strong>Manual Review Policy</strong>
-
-                <p>
-                    Unclear or low-confidence predictions
-                    will require manual review. The system
-                    will not automatically remove eggs
-                    based solely on machine learning predictions.
-                </p>
-
-            </div>
-
-        </section>
-
-
-        <!-- =====================================
-             INCUBATION MANAGEMENT PLACEHOLDER
-        ====================================== -->
-
-        <section class="panel">
-
-            <div class="panel-heading">
-
-                <div>
-
-                    <h3>Incubation Management</h3>
-
-                    <p>
-                        Manage incubation batches and individual eggs.
-                    </p>
-
-                </div>
-
-                <span class="panel-tag">
-                    30-EGG CAPACITY
-                </span>
-
-            </div>
-
-
-            <div class="empty-state">
-
-                <div class="empty-state-icon">
-                    +
-                </div>
-
-                <h4>No Active Incubation Batch</h4>
-
-                <p>
-                    Incubation batch management will become
-                    available once the management module
-                    has been implemented.
-                </p>
-
-            </div>
-
-        </section>
-
-
-        <!-- =====================================
-             FOOTER
-        ====================================== -->
-
-        <footer class="footer">
-
-            <span>
-                SmartHatchML
-                &copy; 2026
-            </span>
-
-            <span>
-                Raspberry Pi 5 Development
-            </span>
-
-        </footer>
-
-    </main>
-
-
-    <!-- =====================================
-         JAVASCRIPT
-    ====================================== -->
-
-    <script src="{{ url_for('static', filename='js/dashboard.js') }}">
-    </script>
-
+        <footer class="app-footer"><span>SmartHatchML &copy; 2026</span><span>Raspberry Pi 5 Development</span></footer>
+    </div>
+</div>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=2"></script>
 </body>
-
 </html>
