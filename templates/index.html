@@ -6,6 +6,7 @@
     <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/candling.css') }}?v=1">
 </head>
 <body>
 <div class="app-layout">
@@ -140,18 +141,7 @@
             </section>
 
             <!-- CANDLING AND ML -->
-            <section class="page-section" data-page-panel="candling" hidden>
-                <div class="page-intro"><div><p class="eyebrow">IMAGE-BASED CLASSIFICATION</p><h2>Candling &amp; Machine Learning</h2><p>Review the intended candling classification categories and current model deployment status.</p></div><span class="capacity-chip">MOBILENETV2</span></div>
-                <section class="panel">
-                    <div class="panel-heading"><div><h3>Classification Categories</h3><p>Two classification outcomes currently defined for the project.</p></div><span class="panel-tag">MACHINE LEARNING</span></div>
-                    <div class="classification-grid">
-                        <article class="classification-item"><div class="classification-icon">01</div><h4>Visible Embryonic Development</h4><p>Candling image classification indicating visible signs of embryonic development.</p></article>
-                        <article class="classification-item"><div class="classification-icon">02</div><h4>No Visible Embryonic Development</h4><p>Candling image classification indicating no visible signs of embryonic development.</p></article>
-                    </div>
-                    <div class="model-status-card"><div><span class="detail-eyebrow">MODEL DEPLOYMENT</span><h4>MobileNetV2</h4><p>Model deployment is pending. Classification results will appear here when the inference workflow is connected.</p></div><span class="status-badge status-pending">Model Deployment Pending</span></div>
-                    <div class="notice"><strong>Manual Review Policy</strong><p>Unclear or low-confidence predictions will require manual review. The system will not automatically remove eggs based solely on machine learning predictions.</p></div>
-                </section>
-            </section>
+            {% include "partials/candling.html" %}
 
             <!-- ENVIRONMENT MONITORING -->
             <section class="page-section" data-page-panel="environment" hidden>
@@ -194,5 +184,6 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 </body>
 </html>

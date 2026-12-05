@@ -1,0 +1,191 @@
+<!-- CANDLING AND MACHINE LEARNING -->
+<section class="page-section" data-page-panel="candling" hidden>
+    <div class="page-intro">
+        <div>
+            <p class="eyebrow">IMAGE-BASED DETECTION AND CLASSIFICATION</p>
+            <h2>Candling &amp; Machine Learning</h2>
+            <p>Upload a candling image, inspect detected eggs, associate each detection with its tray position, and manually review uncertain results.</p>
+        </div>
+        <span class="capacity-chip">YOLOv8N + MOBILENETV2</span>
+    </div>
+
+    <div id="candling-feedback" class="candling-feedback" role="status" aria-live="polite" hidden></div>
+
+    <section class="candling-toolbar" aria-label="Candling batch controls">
+        <div class="candling-batch-control">
+            <label for="candling-batch-select">Incubation batch</label>
+            <select id="candling-batch-select" name="batch_id" disabled>
+                <option value="">Loading incubation batches...</option>
+            </select>
+            <small id="candling-batch-help">Select an active batch to begin candling.</small>
+        </div>
+        <div class="candling-toolbar-actions">
+            <button class="button button-secondary button-small" id="candling-refresh" type="button">Refresh data</button>
+            <button class="button button-secondary button-small" id="candling-refresh-reviews" type="button">Refresh reviews</button>
+        </div>
+    </section>
+
+    <div class="candling-stat-grid" aria-label="Candling statistics">
+        <article class="candling-stat-card">
+            <span class="candling-stat-label">CANDLING SESSIONS</span>
+            <strong id="candling-stat-sessions">0</strong>
+            <small>For the selected batch</small>
+        </article>
+        <article class="candling-stat-card">
+            <span class="candling-stat-label">EGGS DETECTED</span>
+            <strong id="candling-stat-detections">0</strong>
+            <small>Across saved sessions</small>
+        </article>
+        <article class="candling-stat-card">
+            <span class="candling-stat-label">PENDING MANUAL REVIEWS</span>
+            <strong id="candling-stat-reviews">0</strong>
+            <small>Awaiting human verification</small>
+        </article>
+    </div>
+
+    <div class="candling-workspace-grid">
+        <section class="panel candling-upload-panel">
+            <div class="panel-heading">
+                <div>
+                    <h3>New Candling Session</h3>
+                    <p>Upload a clear image of the illuminated egg tray.</p>
+                </div>
+                <span class="panel-tag">IMAGE INPUT</span>
+            </div>
+
+            <form id="candling-upload-form">
+                <label class="candling-dropzone" id="candling-dropzone" for="candling-image-input">
+                    <span class="candling-upload-symbol" aria-hidden="true">↑</span>
+                    <strong>Choose a candling image</strong>
+                    <span>Click to browse or drag an image here</span>
+                    <small>JPG or PNG · Maximum upload size: 20 MB</small>
+                    <input
+                        id="candling-image-input"
+                        name="image"
+                        type="file"
+                        accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                        required
+                    >
+                </label>
+
+                <div class="candling-upload-preview" id="candling-upload-preview" hidden>
+                    <img id="candling-preview-image" alt="Selected candling image preview">
+                    <div class="candling-preview-information">
+                        <strong id="candling-preview-name">Selected image</strong>
+                        <small id="candling-preview-size"></small>
+                    </div>
+                    <button class="button button-secondary button-small" id="candling-clear-image" type="button">Remove</button>
+                </div>
+
+                <div class="candling-upload-actions">
+                    <p id="candling-upload-help">Only active incubation batches can receive new candling sessions.</p>
+                    <button class="button button-primary" id="candling-upload-submit" type="submit" disabled>
+                        Run Candling Analysis
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <section class="panel candling-history-panel">
+            <div class="panel-heading">
+                <div>
+                    <h3>Session History</h3>
+                    <p>Previously processed images for this batch.</p>
+                </div>
+                <span class="panel-tag">LATEST FIRST</span>
+            </div>
+            <div id="candling-session-list" class="candling-session-list">
+                <div class="loading-state">Loading candling sessions...</div>
+            </div>
+        </section>
+    </div>
+
+    <section class="panel candling-session-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>Detection Results</h3>
+                <p>Inspect the original image, annotated output, and individual egg detections.</p>
+            </div>
+            <span class="panel-tag">SESSION DETAILS</span>
+        </div>
+
+        <div id="candling-session-empty" class="empty-state">
+            <div class="empty-state-icon">◈</div>
+            <h4>No candling session selected</h4>
+            <p>Upload a candling image or select a previous session to inspect its detection results.</p>
+        </div>
+
+        <div id="candling-session-detail" hidden>
+            <div class="candling-session-summary">
+                <div>
+                    <span class="detail-eyebrow">SELECTED SESSION</span>
+                    <h4 id="candling-session-title">Session —</h4>
+                    <small id="candling-session-created">—</small>
+                </div>
+                <div class="candling-session-summary-meta">
+                    <span class="status-badge status-pending" id="candling-session-status">Pending assignment</span>
+                    <strong id="candling-session-count">0 detections</strong>
+                </div>
+            </div>
+
+            <div class="candling-image-grid">
+                <figure class="candling-image-card">
+                    <figcaption>
+                        <strong>Original Image</strong>
+                        <small>Uploaded candling photograph</small>
+                    </figcaption>
+                    <div class="candling-image-frame">
+                        <img id="candling-source-image" alt="Original uploaded candling image">
+                    </div>
+                </figure>
+                <figure class="candling-image-card" id="candling-annotated-card" hidden>
+                    <figcaption>
+                        <strong>Annotated Detection Image</strong>
+                        <small>YOLOv8n detection output</small>
+                    </figcaption>
+                    <div class="candling-image-frame">
+                        <img id="candling-annotated-image" alt="Annotated egg detection image">
+                    </div>
+                </figure>
+            </div>
+
+            <div class="candling-detection-heading">
+                <div>
+                    <h4>Detected Eggs</h4>
+                    <p>Match each detected egg to its physical tray position.</p>
+                </div>
+                <span id="candling-assignment-progress" class="candling-progress-label">0 assigned</span>
+            </div>
+
+            <div id="candling-detection-list" class="candling-detection-list"></div>
+
+            <div class="candling-assignment-footer" id="candling-assignment-footer" hidden>
+                <div>
+                    <strong>Save tray associations</strong>
+                    <small>Only the selected associations will be submitted. Unassigned detections can be matched later.</small>
+                </div>
+                <button class="button button-primary" id="candling-save-assignments" type="button">
+                    Save Egg Associations
+                </button>
+            </div>
+        </div>
+    </section>
+
+    <section class="panel candling-review-panel">
+        <div class="panel-heading">
+            <div>
+                <h3>Manual Review Queue</h3>
+                <p>Review low-confidence or incomplete classifications after associating detections with eggs.</p>
+            </div>
+            <span class="status-badge status-pending" id="candling-review-count">0 pending</span>
+        </div>
+        <div id="candling-review-list" class="candling-review-list">
+            <div class="loading-state">Loading pending manual reviews...</div>
+        </div>
+    </section>
+
+    <div class="notice neutral-notice candling-policy-notice">
+        <strong>Classification and review policy</strong>
+        <p>The current backend and stored model outputs use the labels <b>Fertile</b> and <b>Infertile</b>. The dashboard displays those original labels without converting them into different categories. Manual review is stored separately from the original ML prediction. The system never removes an egg automatically based on a model prediction.</p>
+    </div>
+</section>

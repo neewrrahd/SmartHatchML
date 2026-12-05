@@ -1,4 +1,3 @@
-
 import os
 from pathlib import Path
 
@@ -28,32 +27,34 @@ def create_app(config_class=Config):
         static_folder=str(BASE_DIR / "static")
     )
 
-    # Load application configuration
+    # Load application configuration.
     app.config.from_object(config_class)
 
-    # Create instance directory
+    # Create instance directory.
     os.makedirs(
         app.instance_path,
         exist_ok=True
     )
 
-    # Initialize database
+    # Initialize database.
     db.init_app(app)
 
-    # Register database models
+    # Register database models.
     from database import models
 
-    # Import application routes
+    # Import application routes.
     from app.routes.dashboard import dashboard_bp
     from app.routes.system import system_bp
     from app.routes.incubation import incubation_bp
+    from app.routes.candling import candling_bp
 
-    # Register blueprints
+    # Register blueprints.
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(system_bp)
     app.register_blueprint(incubation_bp)
+    app.register_blueprint(candling_bp)
 
-    # Initialize database tables
+    # Initialize missing database tables.
     with app.app_context():
         db.create_all()
 

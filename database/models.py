@@ -41,6 +41,12 @@ class IncubationBatch(db.Model):
         cascade="all, delete-orphan"
     )
 
+    candling_sessions = db.relationship(
+        "CandlingSession",
+        back_populates="batch",
+        cascade="all, delete-orphan"
+    )
+
     __table_args__ = (
         CheckConstraint(
             "status IN ('active', 'completed', 'archived')",
@@ -155,6 +161,8 @@ class CandlingResult(db.Model):
         default=lambda: datetime.now(timezone.utc)
     )
 
+    # Original MobileNetV2 prediction.
+    # Stored values: fertile / infertile.
     classification = db.Column(
         db.String(50),
         nullable=True
@@ -177,7 +185,7 @@ class CandlingResult(db.Model):
     )
 
     model_version = db.Column(
-        db.String(50),
+        db.String(100),
         nullable=True
     )
 
@@ -186,15 +194,265 @@ class CandlingResult(db.Model):
         back_populates="candling_results"
     )
 
+    detection = db.relationship(
+        "CandlingDetection",
+        back_populates="candling_result",
+        uselist=False
+    )
+
+    review = db.relationship(
+        "CandlingReview",
+        back_populates="candling_result",
+        uselist=False,
+        cascade="all, delete-orphan"
+    )
+
     __table_args__ = (
         CheckConstraint(
             "classification IS NULL OR classification IN "
-            "('visible_embryonic_development', "
-            "'no_visible_embryonic_development')",
+            "('fertile', 'infertile')",
             name="check_candling_classification"
         ),
         CheckConstraint(
             "confidence IS NULL OR confidence BETWEEN 0 AND 1",
             name="check_candling_confidence"
+        ),
+    )
+
+
+class CandlingSession(db.Model):
+    __tablename__ = "candling_sessions"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    batch_id = db.Column(
+        db.Integer,
+        db.ForeignKey("incubation_batches.id"),
+        nullable=False
+    )
+
+    source_image_path = db.Column(
+        db.String(255),
+        nullable=False
+    )
+
+    annotated_image_path = db.Column(
+        db.String(255),
+        nullable=True
+    )
+
+    results_json_path = db.Column(
+        db.String(255),
+        nullable=True
+    )
+
+    detection_count = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0
+    )
+
+    status = db.Column(
+        db.String(30),
+        nullable=False,
+        default="pending_assignment"
+    )
+
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    batch = db.relationship(
+        "IncubationBatch",
+        back_populates="candling_sessions"
+    )
+
+    detections = db.relationship(
+        "CandlingDetection",
+        back_populates="session",
+        cascade="all, delete-orphan",
+        order_by="CandlingDetection.detection_index"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "status IN "
+            "('pending_assignment', 'partially_assigned', "
+            "'assigned', 'failed')",
+            name="check_candling_session_status"
+        ),
+        CheckConstraint(
+            "detection_count >= 0",
+            name="check_candling_detection_count"
+        ),
+    )
+
+
+class CandlingDetection(db.Model):
+    __tablename__ = "candling_detections"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    session_id = db.Column(
+        db.Integer,
+        db.ForeignKey("candling_sessions.id"),
+        nullable=False
+    )
+
+    detection_index = db.Column(
+        db.Integer,
+        nullable=False
+    )
+
+    # JSON string containing [x1, y1, x2, y2].
+    bbox_json = db.Column(
+        db.Text,
+        nullable=False
+    )
+
+    yolo_confidence = db.Column(
+        db.Float,
+        nullable=False
+    )
+
+    # Original MobileNetV2 prediction.
+    classification = db.Column(
+        db.String(50),
+        nullable=True
+    )
+
+    confidence = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    review_required = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=True
+    )
+
+    crop_path = db.Column(
+        db.String(255),
+        nullable=True
+    )
+
+    error = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    # Remains NULL until the user manually assigns the detection.
+    assigned_egg_id = db.Column(
+        db.Integer,
+        db.ForeignKey("eggs.id"),
+        nullable=True
+    )
+
+    # Created after successful association with an Egg record.
+    candling_result_id = db.Column(
+        db.Integer,
+        db.ForeignKey("candling_results.id"),
+        nullable=True,
+        unique=True
+    )
+
+    created_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    session = db.relationship(
+        "CandlingSession",
+        back_populates="detections"
+    )
+
+    assigned_egg = db.relationship(
+        "Egg",
+        foreign_keys=[assigned_egg_id]
+    )
+
+    candling_result = db.relationship(
+        "CandlingResult",
+        back_populates="detection"
+    )
+
+    __table_args__ = (
+        UniqueConstraint(
+            "session_id",
+            "detection_index",
+            name="unique_detection_per_session"
+        ),
+        CheckConstraint(
+            "detection_index >= 1",
+            name="check_detection_index"
+        ),
+        CheckConstraint(
+            "yolo_confidence BETWEEN 0 AND 1",
+            name="check_yolo_confidence"
+        ),
+        CheckConstraint(
+            "classification IS NULL OR classification IN "
+            "('fertile', 'infertile')",
+            name="check_detection_classification"
+        ),
+        CheckConstraint(
+            "confidence IS NULL OR confidence BETWEEN 0 AND 1",
+            name="check_detection_confidence"
+        ),
+    )
+
+
+class CandlingReview(db.Model):
+    __tablename__ = "candling_reviews"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    candling_result_id = db.Column(
+        db.Integer,
+        db.ForeignKey("candling_results.id"),
+        nullable=False,
+        unique=True
+    )
+
+    # Human-reviewed classification.
+    # The original ML prediction remains in CandlingResult.
+    reviewed_classification = db.Column(
+        db.String(50),
+        nullable=False
+    )
+
+    reviewer_notes = db.Column(
+        db.Text,
+        nullable=True
+    )
+
+    reviewed_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    candling_result = db.relationship(
+        "CandlingResult",
+        back_populates="review"
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "reviewed_classification IN ('fertile', 'infertile')",
+            name="check_reviewed_classification"
         ),
     )

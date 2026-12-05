@@ -63,3 +63,6 @@ dist/
 
 # Temporary Linux named pipe
 .lgd-nfy0
+# SmartHatchML runtime and generated artifacts
+/instance/
+/data/processed/smarthatch_pipeline/
