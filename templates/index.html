@@ -6,6 +6,7 @@
     <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=1">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/candling.css') }}?v=1">
 </head>
 <body>
@@ -79,7 +80,7 @@
                         <div class="panel-heading"><div><h3>Hardware Status</h3><p>Connection status reported by the system</p></div><span class="panel-tag">SYSTEM MONITOR</span></div>
                         <div class="hardware-list">
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Raspberry Pi 5</span><span class="hardware-description">Main processing unit</span></div><span class="status-badge status-pending" id="hardware-pi-status">Verification Pending</span></div>
-                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">USB Webcam</span><span class="hardware-description">Egg image acquisition</span></div><span class="status-badge status-pending" id="hardware-camera-status">Not Connected</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Camera</span><span class="hardware-description">Egg image acquisition</span></div><span class="status-badge status-pending" id="hardware-camera-status">Not Connected</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">SHT45 Sensor</span><span class="hardware-description">Temperature and humidity monitoring</span></div><span class="status-badge status-pending" id="hardware-sht45-status">Not Connected</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">LED Candling Board</span><span class="hardware-description">Under-tray egg illumination</span></div><span class="status-badge status-pending" id="hardware-led-status">Not Installed</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">XH-W3001 Controller</span><span class="hardware-description">Independent temperature regulation</span></div><span class="status-badge status-pending" id="hardware-controller-status">Not Verified</span></div>
@@ -144,15 +145,122 @@
             {% include "partials/candling.html" %}
 
             <!-- ENVIRONMENT MONITORING -->
-            <section class="page-section" data-page-panel="environment" hidden>
-                <div class="page-intro"><div><p class="eyebrow">INCUBATION CONDITIONS</p><h2>Environment Monitoring</h2><p>Monitor temperature and humidity sensor connectivity for the incubation system.</p></div><span class="capacity-chip">SHT45 SENSOR</span></div>
-                <section class="panel">
-                    <div class="panel-heading"><div><h3>Environmental Readings</h3><p>Live readings will be displayed when the sensor data endpoint is implemented.</p></div><span class="status-badge status-pending" id="environment-page-status">Not Connected</span></div>
-                    <div class="environment-metric-grid">
-                        <article class="environment-metric"><span class="metric-symbol">°C</span><span class="metric-label">Temperature</span><strong id="environment-temperature">—</strong><small>Waiting for sensor data</small></article>
-                        <article class="environment-metric"><span class="metric-symbol">%</span><span class="metric-label">Relative Humidity</span><strong id="environment-humidity">—</strong><small>Waiting for sensor data</small></article>
+            <section
+                class="page-section"
+                data-page-panel="environment"
+                data-poll-interval="{{ config.ENVIRONMENT_POLL_INTERVAL_MS }}"
+                hidden
+            >
+                <div class="page-intro">
+                    <div>
+                        <p class="eyebrow">INCUBATION CONDITIONS</p>
+                        <h2>Environment Monitoring</h2>
+                        <p>Monitor actual temperature and relative humidity readings from the environment sensor.</p>
                     </div>
-                    <div class="notice neutral-notice"><strong>Sensor data availability</strong><p>The current health API reports whether the SHT45 is connected, but it does not provide temperature or humidity readings. The dashboard will not display simulated measurements.</p></div>
+                    <span class="capacity-chip">ENVIRONMENT SENSOR</span>
+                </div>
+
+                <section class="panel environment-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Current Environmental Readings</h3>
+                            <p>Measurements are requested from the physical sensor and saved to the database.</p>
+                        </div>
+                        <span class="status-badge status-pending" id="environment-page-status">Not Connected</span>
+                    </div>
+
+                    <div class="environment-metric-grid">
+                        <article class="environment-metric">
+                            <span class="metric-symbol">°C</span>
+                            <span class="metric-label">Temperature</span>
+                            <strong id="environment-temperature">—</strong>
+                            <small id="environment-temperature-time">Waiting for a sensor measurement</small>
+                        </article>
+
+                        <article class="environment-metric">
+                            <span class="metric-symbol">%</span>
+                            <span class="metric-label">Relative Humidity</span>
+                            <strong id="environment-humidity">—</strong>
+                            <small id="environment-humidity-time">Waiting for a sensor measurement</small>
+                        </article>
+                    </div>
+
+                    <div class="environment-actions">
+                        <p
+                            class="environment-feedback"
+                            id="environment-feedback"
+                            data-state="info"
+                            role="status"
+                            aria-live="polite"
+                        >Open this page to request a real sensor measurement.</p>
+
+                        <button
+                            class="button button-secondary"
+                            id="environment-refresh"
+                            type="button"
+                        >Refresh Readings</button>
+                    </div>
+                </section>
+
+                <div class="environment-chart-grid">
+                    <section class="panel environment-chart-panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Temperature Trend</h3>
+                                <p>Recorded temperature readings in degrees Celsius.</p>
+                            </div>
+                        </div>
+                        <div
+                            class="environment-chart"
+                            id="environment-temperature-chart"
+                        >
+                            <p class="environment-chart-empty">No recorded readings available yet.</p>
+                        </div>
+                    </section>
+
+                    <section class="panel environment-chart-panel">
+                        <div class="panel-heading">
+                            <div>
+                                <h3>Humidity Trend</h3>
+                                <p>Recorded relative humidity measurements.</p>
+                            </div>
+                        </div>
+                        <div
+                            class="environment-chart"
+                            id="environment-humidity-chart"
+                        >
+                            <p class="environment-chart-empty">No recorded readings available yet.</p>
+                        </div>
+                    </section>
+                </div>
+
+                <section class="panel environment-history-panel">
+                    <div class="panel-heading">
+                        <div>
+                            <h3>Reading History</h3>
+                            <p>Recent measurements stored in the environment database.</p>
+                        </div>
+                        <span class="panel-tag" id="environment-history-count">0 recorded readings</span>
+                    </div>
+
+                    <div class="environment-table-wrap">
+                        <table class="environment-history-table">
+                            <thead>
+                                <tr>
+                                    <th>Recorded At</th>
+                                    <th>Temperature</th>
+                                    <th>Relative Humidity</th>
+                                </tr>
+                            </thead>
+                            <tbody id="environment-history-body">
+                                <tr>
+                                    <td colspan="3" class="environment-history-empty">
+                                        No environment readings have been recorded.
+                                    </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
                 </section>
             </section>
 
@@ -183,7 +291,8 @@
         <footer class="app-footer"><span>SmartHatchML &copy; 2026</span><span>Raspberry Pi 5 Development</span></footer>
     </div>
 </div>
-<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/environment.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling-camera.js') }}?v=5"></script>
 </body>

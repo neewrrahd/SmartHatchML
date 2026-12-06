@@ -73,7 +73,7 @@ The existing inference pipeline is reused by the Flask backend. Candling session
 - Raspberry Pi 5
 - SHT45 temperature and humidity sensor
 - XH-W3001 temperature controller
-- USB webcam
+- Camera
 - 12V SMD 2835 LED strip
 - 3.3V-compatible MOSFET switching module
 - Dedicated 12V DC power supply
@@ -152,7 +152,7 @@ Implemented software components include:
 
 - Real-world candling image integration testing.
 - Visual verification of the complete dashboard workflow.
-- Physical USB webcam integration.
+- Physical camera integration.
 - SHT45 sensor integration.
 - LED candling hardware integration.
 - Further machine learning dataset evaluation and model improvement.

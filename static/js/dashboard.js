@@ -207,7 +207,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         setBadge(
             environmentPageStatus,
-            sensor ? "Connected — readings pending" : "Not Connected",
+            sensor ? "Connected" : "Not Connected",
             sensor ? "success" : "pending"
         );
     }

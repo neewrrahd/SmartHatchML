@@ -59,6 +59,7 @@ def create_app(config_class=Config):
     from app.routes.incubation import incubation_bp
     from app.routes.candling import candling_bp
     from app.routes.camera import camera_bp
+    from app.routes.environment import environment_bp
 
     # ======================================
     # REGISTER BLUEPRINTS
@@ -69,6 +70,7 @@ def create_app(config_class=Config):
     app.register_blueprint(incubation_bp)
     app.register_blueprint(candling_bp)
     app.register_blueprint(camera_bp)
+    app.register_blueprint(environment_bp)
 
     # ======================================
     # DATABASE TABLE INITIALIZATION
@@ -107,7 +109,7 @@ def create_app(config_class=Config):
             )
 
             app.logger.info(
-                "Applied and verified UGREEN camera driver defaults "
+                "Applied and verified camera driver defaults "
                 "for %s (%d controls).",
                 result["device"],
                 len(result["updated"])
@@ -115,8 +117,8 @@ def create_app(config_class=Config):
 
         except Exception as error:
             app.logger.warning(
-                "Unable to apply UGREEN camera defaults during startup: %s. "
-                "The application will continue; check the webcam connection "
+                "Unable to apply camera defaults during startup: %s. "
+                "The application will continue; check the camera connection "
                 "and camera permissions.",
                 error
             )

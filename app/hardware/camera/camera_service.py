@@ -40,7 +40,7 @@ _ACTIVE_STREAM = None
 # ==========================================
 
 class CameraCaptureError(RuntimeError):
-    """Raised when webcam acquisition or streaming fails."""
+    """Raised when camera acquisition or streaming fails."""
 
 
 class CameraBusyError(CameraCaptureError):

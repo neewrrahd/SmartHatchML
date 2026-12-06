@@ -1,4 +1,4 @@
-"""Tests for UGREEN camera driver-default restoration."""
+"""Tests for camera driver-default restoration."""
 
 import pytest
 
@@ -61,7 +61,7 @@ def non_default_settings():
     }
 
 
-def test_camera_default_profile_matches_reported_ugreen_values():
+def test_camera_default_profile_matches_reported_values():
     assert camera.get_camera_default_controls() == reported_defaults()
 
 

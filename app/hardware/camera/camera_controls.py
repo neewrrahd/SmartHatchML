@@ -380,7 +380,7 @@ def get_camera_controls(
     """
     Retrieve the current hardware camera settings.
 
-    Refuses to access the webcam while another operation
+    Refuses to access the camera while another operation
     owns the shared camera lock.
     """
 
@@ -580,7 +580,7 @@ def _write_control_profile_unlocked(
 # ==========================================
 
 def get_camera_default_controls():
-    """Return the UGREEN camera driver's reported default values."""
+    """Return the camera driver's reported default values."""
 
     return {
         name: specification["default"]

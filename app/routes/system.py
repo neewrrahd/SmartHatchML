@@ -2,6 +2,7 @@ from flask import Blueprint, jsonify
 from sqlalchemy import text
 
 from database.database import db
+from app.services.environment_service import get_sht45_status
 
 
 system_bp = Blueprint(
@@ -40,7 +41,7 @@ def health():
 
             "camera": "not_connected",
 
-            "sht45": "not_connected",
+            "sht45": get_sht45_status(),
 
             "candling_leds": "not_installed"
 

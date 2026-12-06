@@ -54,7 +54,7 @@ class IntegrationConfig(Config):
 candidates = [
     PROJECT_ROOT / "data/captures/candling1_1080p.jpg",
     PROJECT_ROOT / "data/captures/candling_1080p.jpg",
-    PROJECT_ROOT / "data/captures/webcam_1080p.jpg"
+    PROJECT_ROOT / "data/captures/camera_1080p.jpg"
 ]
 
 source_image = next(

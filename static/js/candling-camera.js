@@ -63,7 +63,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 <p>
                     Preview the egg tray through the Raspberry Pi
-                    webcam before capturing and analyzing it.
+                    camera before capturing and analyzing it.
                 </p>
             </div>
 
@@ -105,7 +105,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 <img
                     id="candling-camera-preview-image"
-                    alt="Live UGREEN webcam preview"
+                    alt="Live camera preview"
                     hidden
                 >
 
@@ -190,7 +190,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     </h4>
 
                     <p>
-                        Adjust the UGREEN webcam's hardware parameters
+                        Adjust the camera's hardware parameters
                         for clearer and more consistent candling images.
                     </p>
                 </div>
@@ -210,7 +210,7 @@ document.addEventListener("DOMContentLoaded", () => {
             <div class="candling-camera-settings-notice">
                 <strong>Camera access note</strong>
                 <span>
-                    SmartHatchML applies the UGREEN webcam driver's reported
+                    SmartHatchML applies the camera driver's reported
                     defaults at application startup. Manual adjustments remain
                     active until the next restart. Restore Defaults returns to
                     the same baseline.
@@ -279,7 +279,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
                 <div class="candling-camera-information">
 
-                    <strong>UGREEN USB Webcam</strong>
+                    <strong>Camera</strong>
 
                     <small>
                         /dev/video0 · 1920 × 1080 · MJPEG
@@ -1090,7 +1090,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } else if (hasChanges) {
 
             cameraSettingsHelp.textContent =
-                "You have unsaved changes. Select Apply Settings to send them to the webcam.";
+                "You have unsaved changes. Select Apply Settings to send them to the camera.";
 
         } else {
 
@@ -1231,7 +1231,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
 
             console.error(
-                "Unable to load UGREEN camera settings:",
+                "Unable to load camera settings:",
                 error
             );
 
@@ -1252,7 +1252,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         <strong>Unable to retrieve camera settings</strong>
                         <span>${escapeCameraHtml(error.message)}</span>
                         <small>
-                            Check the webcam connection and make sure
+                            Check the camera connection and make sure
                             another application is not using it.
                         </small>
                     </div>
@@ -1424,7 +1424,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             setCameraFeedback(
                 restoringDefaults
-                    ? "The UGREEN webcam's driver-reported defaults were restored and verified. These settings will be applied again the next time SmartHatchML starts."
+                    ? "The camera's driver-reported defaults were restored and verified. These settings will be applied again the next time SmartHatchML starts."
                     : "Camera settings were applied successfully. The updated parameters will be used for the next preview and candling capture.",
                 "success"
             );
@@ -1432,7 +1432,7 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (error) {
 
             console.error(
-                "Unable to apply UGREEN camera settings:",
+                "Unable to apply camera settings:",
                 error
             );
 
@@ -1761,7 +1761,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
         setCameraFeedback(
-            "Requesting access to the Raspberry Pi webcam...",
+            "Requesting access to the Raspberry Pi camera...",
             "info"
         );
 
@@ -1918,7 +1918,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             setCameraFeedback(
-                `${errorMessage} Check the webcam and Flask logs, then try again.`,
+                `${errorMessage} Check the camera and Flask logs, then try again.`,
                 "error"
             );
 
@@ -2304,7 +2304,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 await stopCameraPreview(true);
 
                 setCameraFeedback(
-                    "Camera preview stopped. The webcam has been released.",
+                    "Camera preview stopped. The camera has been released.",
                     "success"
                 );
 
@@ -2458,7 +2458,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     updateCameraControls();
 
-    // Load supported hardware controls and current webcam values.
+    // Load supported hardware controls and current camera values.
     loadCameraSettings();
 
 
