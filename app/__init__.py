@@ -27,34 +27,53 @@ def create_app(config_class=Config):
         static_folder=str(BASE_DIR / "static")
     )
 
-    # Load application configuration.
+    # ======================================
+    # APPLICATION CONFIGURATION
+    # ======================================
+
     app.config.from_object(config_class)
 
-    # Create instance directory.
+    # ======================================
+    # INSTANCE DIRECTORY
+    # ======================================
+
     os.makedirs(
         app.instance_path,
         exist_ok=True
     )
 
-    # Initialize database.
+    # ======================================
+    # DATABASE INITIALIZATION
+    # ======================================
+
     db.init_app(app)
 
-    # Register database models.
     from database import models
 
-    # Import application routes.
+    # ======================================
+    # IMPORT APPLICATION ROUTES
+    # ======================================
+
     from app.routes.dashboard import dashboard_bp
     from app.routes.system import system_bp
     from app.routes.incubation import incubation_bp
     from app.routes.candling import candling_bp
+    from app.routes.camera import camera_bp
 
-    # Register blueprints.
+    # ======================================
+    # REGISTER BLUEPRINTS
+    # ======================================
+
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(system_bp)
     app.register_blueprint(incubation_bp)
     app.register_blueprint(candling_bp)
+    app.register_blueprint(camera_bp)
 
-    # Initialize missing database tables.
+    # ======================================
+    # DATABASE TABLE INITIALIZATION
+    # ======================================
+
     with app.app_context():
         db.create_all()
 
