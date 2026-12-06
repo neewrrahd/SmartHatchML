@@ -8,6 +8,13 @@ from app.hardware.camera.camera_service import (
     stop_camera_stream
 )
 
+from app.hardware.camera.camera_controls import (
+    CAMERA_CONTROL_SPECS,
+    get_camera_control_capabilities,
+    get_camera_controls,
+    set_camera_controls
+)
+
 __all__ = [
     "CameraBusyError",
     "CameraCaptureError",
@@ -15,5 +22,9 @@ __all__ = [
     "capture_image",
     "iter_camera_frames",
     "start_camera_stream",
-    "stop_camera_stream"
+    "stop_camera_stream",
+    "CAMERA_CONTROL_SPECS",
+    "get_camera_control_capabilities",
+    "get_camera_controls",
+    "set_camera_controls"
 ]

@@ -24,6 +24,12 @@ from app.hardware.camera import (
     stop_camera_stream
 )
 
+from app.hardware.camera.camera_controls import (
+    get_camera_control_capabilities,
+    get_camera_controls,
+    set_camera_controls
+)
+
 from app.services.candling_service import (
     create_candling_session
 )
@@ -78,6 +84,196 @@ def camera_setting(name, default):
     return current_app.config.get(name, default)
 
 
+def camera_device():
+    return camera_setting(
+        "CANDLING_CAMERA_DEVICE",
+        "/dev/video0"
+    )
+
+
+def camera_control_timeout():
+    return int(camera_setting(
+        "CANDLING_CAMERA_CONTROL_TIMEOUT",
+        10
+    ))
+
+
+# ==========================================
+# CAMERA CONTROL API
+# ==========================================
+
+# ------------------------------------------
+# GET CURRENT CAMERA SETTINGS
+# ------------------------------------------
+
+@camera_bp.route(
+    "/controls",
+    methods=["GET"]
+)
+def read_candling_camera_controls():
+
+    try:
+
+        controls = get_camera_controls(
+            device=camera_device(),
+            timeout=camera_control_timeout()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Camera settings retrieved successfully.",
+            "device": camera_device(),
+            "controls": controls
+        }), 200
+
+    except CameraBusyError as error:
+
+        return error_response(
+            str(error),
+            409
+        )
+
+    except CameraCaptureError as error:
+
+        current_app.logger.warning(
+            "Unable to retrieve camera settings: %s",
+            error
+        )
+
+        return error_response(
+            str(error),
+            503
+        )
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Unexpected camera settings retrieval error."
+        )
+
+        return error_response(
+            "Unable to retrieve camera settings. "
+            "Check the application logs.",
+            500
+        )
+
+
+# ------------------------------------------
+# GET CAMERA CONTROL CAPABILITIES
+# ------------------------------------------
+
+@camera_bp.route(
+    "/controls/capabilities",
+    methods=["GET"]
+)
+def read_candling_camera_capabilities():
+
+    try:
+
+        capabilities = get_camera_control_capabilities()
+
+        return jsonify({
+            "success": True,
+            "message": "Camera capabilities retrieved successfully.",
+            "device": camera_device(),
+            "capabilities": capabilities
+        }), 200
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Unable to retrieve camera capabilities."
+        )
+
+        return error_response(
+            "Unable to retrieve camera capabilities.",
+            500
+        )
+
+
+# ------------------------------------------
+# APPLY CAMERA SETTINGS
+# ------------------------------------------
+
+@camera_bp.route(
+    "/controls",
+    methods=["POST"]
+)
+def update_candling_camera_controls():
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+
+        return error_response(
+            "A valid JSON request body is required.",
+            400
+        )
+
+    controls = payload.get("controls")
+
+    if not isinstance(controls, dict):
+
+        return error_response(
+            "controls must be a valid JSON object.",
+            400
+        )
+
+    try:
+
+        result = set_camera_controls(
+            controls=controls,
+            device=camera_device(),
+            timeout=camera_control_timeout()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": "Camera settings applied successfully.",
+            "device": result["device"],
+            "updated": result["updated"],
+            "controls": result["controls"]
+        }), 200
+
+    except CameraBusyError as error:
+
+        return error_response(
+            str(error),
+            409
+        )
+
+    except ValueError as error:
+
+        return error_response(
+            str(error),
+            400
+        )
+
+    except CameraCaptureError as error:
+
+        current_app.logger.warning(
+            "Unable to apply camera settings: %s",
+            error
+        )
+
+        return error_response(
+            str(error),
+            503
+        )
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Unexpected camera settings update error."
+        )
+
+        return error_response(
+            "Unable to apply camera settings. "
+            "Check the application logs.",
+            500
+        )
+
+
 # ==========================================
 # MJPEG FRAME FORMATTER
 # ==========================================
@@ -103,9 +299,11 @@ def format_mjpeg_frame(frame):
     methods=["POST"]
 )
 def start_candling_camera():
+
     payload = request.get_json(silent=True)
 
     if not isinstance(payload, dict):
+
         return error_response(
             "A valid JSON request body is required.",
             400
@@ -114,12 +312,14 @@ def start_candling_camera():
     stream_id = payload.get("stream_id")
 
     if not valid_stream_id(stream_id):
+
         return error_response(
             "A valid stream_id is required.",
             400
         )
 
     try:
+
         start_camera_stream(
             device=camera_setting(
                 "CANDLING_CAMERA_DEVICE",
@@ -145,19 +345,24 @@ def start_candling_camera():
         )
 
     except CameraBusyError as error:
+
         return error_response(str(error), 409)
 
     except (CameraCaptureError, ValueError) as error:
+
         current_app.logger.warning(
             "Unable to start candling camera: %s",
             error
         )
+
         return error_response(str(error), 503)
 
     except Exception:
+
         current_app.logger.exception(
             "Unexpected error while starting candling camera."
         )
+
         return error_response(
             "Unable to start the camera preview. "
             "Check the application logs.",
@@ -184,22 +389,31 @@ def start_candling_camera():
     methods=["GET"]
 )
 def stream_candling_camera():
-    stream_id = request.args.get("stream_id", "").strip()
+
+    stream_id = request.args.get(
+        "stream_id",
+        ""
+    ).strip()
 
     if not valid_stream_id(stream_id):
+
         return error_response(
             "A valid stream_id query parameter is required.",
             400
         )
 
     try:
+
         process = attach_camera_stream(stream_id)
+
         frame_iterator = iter_camera_frames(process)
 
         first_frame = next(frame_iterator, None)
 
         if first_frame is None:
+
             frame_iterator.close()
+
             stop_camera_stream(stream_id=stream_id)
 
             return error_response(
@@ -208,6 +422,7 @@ def stream_candling_camera():
             )
 
     except CameraCaptureError as error:
+
         stop_camera_stream(stream_id=stream_id)
 
         current_app.logger.warning(
@@ -218,6 +433,7 @@ def stream_candling_camera():
         return error_response(str(error), 503)
 
     except Exception:
+
         stop_camera_stream(stream_id=stream_id)
 
         current_app.logger.exception(
@@ -231,22 +447,28 @@ def stream_candling_camera():
         )
 
     def generate():
+
         try:
+
             yield format_mjpeg_frame(first_frame)
 
             for frame in frame_iterator:
+
                 yield format_mjpeg_frame(frame)
 
         except GeneratorExit:
+
             raise
 
         except Exception as error:
+
             current_app.logger.warning(
                 "Camera stream ended: %s",
                 error
             )
 
         finally:
+
             try:
                 frame_iterator.close()
             except Exception:
@@ -269,10 +491,10 @@ def stream_candling_camera():
     response.headers["Cache-Control"] = (
         "no-store, no-cache, must-revalidate, max-age=0"
     )
+
     response.headers["Pragma"] = "no-cache"
     response.headers["X-Accel-Buffering"] = "no"
 
-    # Covers response closure even if the generator is not fully consumed.
     response.call_on_close(
         lambda: stop_camera_stream(stream_id=stream_id)
     )
@@ -289,9 +511,11 @@ def stream_candling_camera():
     methods=["POST"]
 )
 def stop_candling_camera():
+
     payload = request.get_json(silent=True)
 
     if not isinstance(payload, dict):
+
         return error_response(
             "A valid JSON request body is required.",
             400
@@ -300,6 +524,7 @@ def stop_candling_camera():
     stream_id = payload.get("stream_id")
 
     if not valid_stream_id(stream_id):
+
         return error_response(
             "A valid stream_id is required.",
             400
@@ -329,9 +554,11 @@ def stop_candling_camera():
     methods=["POST"]
 )
 def capture_candling_image():
+
     payload = request.get_json(silent=True)
 
     if not isinstance(payload, dict):
+
         return error_response(
             "A valid JSON request body is required.",
             400
@@ -340,18 +567,21 @@ def capture_candling_image():
     raw_batch_id = payload.get("batch_id")
 
     if raw_batch_id is None or isinstance(raw_batch_id, bool):
+
         return error_response(
             "batch_id is required.",
             400
         )
 
     try:
+
         batch_id = int(raw_batch_id)
 
         if batch_id <= 0:
             raise ValueError
 
     except (TypeError, ValueError):
+
         return error_response(
             "Invalid batch_id.",
             400
@@ -367,12 +597,14 @@ def capture_candling_image():
     )
 
     if batch is None:
+
         return error_response(
             "Incubation batch not found.",
             404
         )
 
     if batch.status != "active":
+
         return error_response(
             "Candling is only available for active batches.",
             400
@@ -399,6 +631,7 @@ def capture_candling_image():
     # ======================================
 
     try:
+
         camera_result = capture_image(
             destination_path=image_path,
             device=camera_setting(
@@ -428,22 +661,30 @@ def capture_candling_image():
         )
 
     except CameraBusyError as error:
+
         image_path.unlink(missing_ok=True)
+
         return error_response(str(error), 409)
 
     except CameraCaptureError as error:
+
         current_app.logger.warning(
             "Candling camera capture failed: %s",
             error
         )
+
         image_path.unlink(missing_ok=True)
+
         return error_response(str(error), 503)
 
     except Exception:
+
         current_app.logger.exception(
             "Unexpected camera capture error."
         )
+
         image_path.unlink(missing_ok=True)
+
         return error_response(
             "Unable to capture candling image. "
             "Check the application logs.",
@@ -455,6 +696,7 @@ def capture_candling_image():
     # ======================================
 
     try:
+
         session = create_candling_session(
             batch_id,
             image_path
@@ -478,17 +720,23 @@ def capture_candling_image():
         }), 201
 
     except LookupError as error:
+
         image_path.unlink(missing_ok=True)
+
         return error_response(str(error), 404)
 
     except ValueError as error:
+
         image_path.unlink(missing_ok=True)
+
         return error_response(str(error), 400)
 
     except Exception:
+
         current_app.logger.exception(
             "Camera candling session processing failed."
         )
+
         return error_response(
             "Camera image was captured, but candling "
             "processing failed. Check application logs.",
