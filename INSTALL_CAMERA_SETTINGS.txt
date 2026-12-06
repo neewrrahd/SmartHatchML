@@ -1,0 +1,38 @@
+SmartHatchML Camera Settings Frontend Update
+=============================================
+
+This update adds the dashboard camera settings interface and removes
+duplicated camera stylesheet rules.
+
+Files included:
+- static/js/candling-camera.js
+- static/css/candling-camera.css
+- templates/index.html
+
+Backend files are intentionally unchanged. The existing camera settings
+API in app/routes/camera.py and hardware controls in
+app/hardware/camera/camera_controls.py already provide the required
+GET capabilities, GET current settings, and POST apply-settings endpoints.
+
+Deployment:
+1. Back up the three existing frontend files.
+2. Extract this archive from the SmartHatchML project root.
+3. Restart the Flask application.
+4. Hard-refresh the browser (Ctrl+F5).
+5. Open Candling & ML and test settings while the camera is idle.
+
+Behavior:
+- Current values and ranges are loaded from the existing API.
+- Changes remain staged until Apply Settings is selected.
+- Applying or refreshing settings stops an active preview first.
+- White-balance temperature is disabled while automatic white balance is on.
+- Exposure time is disabled unless manual exposure mode is selected.
+- Restore Defaults stages hardware defaults; it does not apply them until
+  Apply Settings is selected.
+
+Validation performed in the preparation environment:
+- JavaScript syntax check: passed (node --check).
+- CSS parse: passed (tinycss2, no parse errors).
+- CSS braces: balanced.
+
+The actual Raspberry Pi camera and browser UI still need an on-device test.

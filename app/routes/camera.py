@@ -27,6 +27,7 @@ from app.hardware.camera import (
 from app.hardware.camera.camera_controls import (
     get_camera_control_capabilities,
     get_camera_controls,
+    restore_camera_defaults,
     set_camera_controls
 )
 
@@ -269,6 +270,93 @@ def update_candling_camera_controls():
 
         return error_response(
             "Unable to apply camera settings. "
+            "Check the application logs.",
+            500
+        )
+
+
+# ------------------------------------------
+# RESTORE V4L2 DRIVER-REPORTED DEFAULTS
+# ------------------------------------------
+
+@camera_bp.route(
+    "/controls/defaults",
+    methods=["POST"]
+)
+def restore_candling_camera_defaults():
+
+    payload = request.get_json(silent=True)
+
+    if payload is None:
+        payload = {}
+
+    if not isinstance(payload, dict):
+        return error_response(
+            "A valid JSON request body is required.",
+            400
+        )
+
+    overrides = payload.get("controls", {})
+
+    if not isinstance(overrides, dict):
+        return error_response(
+            "controls must be a valid JSON object.",
+            400
+        )
+
+    try:
+
+        result = restore_camera_defaults(
+            overrides=overrides,
+            device=camera_device(),
+            timeout=camera_control_timeout()
+        )
+
+        return jsonify({
+            "success": True,
+            "message": (
+                "Driver-reported camera defaults "
+                "were applied and verified successfully."
+            ),
+            "device": result["device"],
+            "updated": result["updated"],
+            "controls": result["controls"]
+        }), 200
+
+    except CameraBusyError as error:
+
+        return error_response(
+            str(error),
+            409
+        )
+
+    except ValueError as error:
+
+        return error_response(
+            str(error),
+            400
+        )
+
+    except CameraCaptureError as error:
+
+        current_app.logger.warning(
+            "Unable to restore camera defaults: %s",
+            error
+        )
+
+        return error_response(
+            str(error),
+            503
+        )
+
+    except Exception:
+
+        current_app.logger.exception(
+            "Unexpected camera defaults restoration error."
+        )
+
+        return error_response(
+            "Unable to restore camera defaults. "
             "Check the application logs.",
             500
         )

@@ -470,7 +470,8 @@ def _write_controls_unlocked(
 
     # Restore temperature before enabling automatic WB.
     if (
-        controls.get("white_balance_automatic") == 1
+        "white_balance_automatic" in controls
+        and controls.get("white_balance_automatic") == 1
         and "white_balance_temperature" in names
     ):
         names.remove("white_balance_temperature")
@@ -479,7 +480,8 @@ def _write_controls_unlocked(
 
     # Restore exposure before switching to automatic mode.
     if (
-        controls.get("auto_exposure") != 1
+        "auto_exposure" in controls
+        and controls.get("auto_exposure") != 1
         and "exposure_time_absolute" in names
     ):
         names.remove("exposure_time_absolute")
@@ -502,6 +504,205 @@ def _write_controls_unlocked(
         command,
         timeout
     )
+
+# ==========================================
+# APPLY A COMPLETE CAMERA PROFILE
+# ==========================================
+
+def _write_control_profile_unlocked(
+    device,
+    controls,
+    timeout=DEFAULT_CONTROL_TIMEOUT
+):
+    """
+    Apply a complete profile while safely handling dependent controls.
+
+    White-balance temperature is writable only in manual white-balance
+    mode, and exposure time is writable only in manual exposure mode.
+    The profile is therefore applied in three phases:
+
+        1. Temporarily enable both manual modes.
+        2. Apply all remaining values, including temperature and exposure.
+        3. Restore the profile's requested automatic/manual modes.
+
+    The caller must already own _CAMERA_LOCK.
+    """
+
+    mode_names = {
+        "white_balance_automatic",
+        "auto_exposure"
+    }
+
+    temporary_modes = {}
+
+    if "white_balance_automatic" in controls:
+        temporary_modes["white_balance_automatic"] = 0
+
+    if "auto_exposure" in controls:
+        temporary_modes["auto_exposure"] = 1
+
+    if temporary_modes:
+        _write_controls_unlocked(
+            device,
+            temporary_modes,
+            timeout
+        )
+
+    dependent_and_image_controls = {
+        name: value
+        for name, value in controls.items()
+        if name not in mode_names
+    }
+
+    if dependent_and_image_controls:
+        _write_controls_unlocked(
+            device,
+            dependent_and_image_controls,
+            timeout
+        )
+
+    final_modes = {
+        name: controls[name]
+        for name in CONTROL_ORDER
+        if name in mode_names and name in controls
+    }
+
+    if final_modes:
+        _write_controls_unlocked(
+            device,
+            final_modes,
+            timeout
+        )
+
+
+# ==========================================
+# V4L2 DRIVER-REPORTED DEFAULTS
+# ==========================================
+
+def get_camera_default_controls():
+    """Return the UGREEN camera driver's reported default values."""
+
+    return {
+        name: specification["default"]
+        for name, specification in CAMERA_CONTROL_SPECS.items()
+    }
+
+
+def restore_camera_defaults(
+    overrides=None,
+    device=DEFAULT_DEVICE,
+    timeout=DEFAULT_CONTROL_TIMEOUT
+):
+    """
+    Restore all supported controls to their V4L2-reported defaults.
+
+    Optional validated overrides are merged over the default profile,
+    allowing a staged reset plus manual dashboard adjustments.
+
+    The operation is atomic with respect to the shared camera lock,
+    verifies every value using hardware readback, and attempts to
+    restore the previous settings if applying the profile fails.
+    """
+
+    _validate_timeout(timeout)
+
+    target_controls = get_camera_default_controls()
+
+    if overrides is not None:
+        if not isinstance(overrides, dict):
+            raise ValueError(
+                "Camera default overrides must be provided as an object."
+            )
+
+        if overrides:
+            target_controls.update(
+                _validate_controls(overrides)
+            )
+
+    target_controls = _validate_controls(target_controls)
+
+    if not _CAMERA_LOCK.acquire(blocking=False):
+        raise CameraBusyError(
+            "The camera is currently in use. "
+            "Stop the live preview before restoring defaults."
+        )
+
+    try:
+
+        current = _read_controls_unlocked(
+            device=device,
+            timeout=timeout
+        )
+
+        previous = {
+            name: current[name]
+            for name in target_controls
+        }
+
+        try:
+
+            _write_control_profile_unlocked(
+                device,
+                target_controls,
+                timeout
+            )
+
+            verified = _read_controls_unlocked(
+                device=device,
+                timeout=timeout
+            )
+
+            mismatches = {
+                name: {
+                    "expected": value,
+                    "actual": verified[name]
+                }
+                for name, value in target_controls.items()
+                if verified[name] != value
+            }
+
+            if mismatches:
+                raise CameraCaptureError(
+                    "Camera defaults verification failed: "
+                    f"{mismatches}"
+                )
+
+        except Exception as apply_error:
+
+            try:
+                _write_control_profile_unlocked(
+                    device,
+                    previous,
+                    timeout
+                )
+
+            except Exception as rollback_error:
+                raise CameraCaptureError(
+                    "Driver defaults could not be applied, "
+                    "and restoring the previous camera settings "
+                    f"also failed: {rollback_error}"
+                ) from apply_error
+
+            if isinstance(apply_error, CameraCaptureError):
+                raise CameraCaptureError(
+                    f"{apply_error} Previous settings restored."
+                ) from apply_error
+
+            raise CameraCaptureError(
+                "Unable to restore driver-reported camera "
+                f"defaults: {apply_error}. Previous settings restored."
+            ) from apply_error
+
+        return {
+            "success": True,
+            "device": str(device),
+            "updated": list(target_controls.keys()),
+            "controls": verified
+        }
+
+    finally:
+        _CAMERA_LOCK.release()
+
 
 # ==========================================
 # DEPENDENT CONTROL VALIDATION

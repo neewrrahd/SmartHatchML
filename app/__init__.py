@@ -77,4 +77,48 @@ def create_app(config_class=Config):
     with app.app_context():
         db.create_all()
 
+    # ======================================
+    # APPLY CAMERA DRIVER DEFAULTS
+    # ======================================
+
+    # Hardware initialization must never prevent the Flask application
+    # from starting. Tests also skip physical camera access entirely.
+    if (
+        app.config.get(
+            "CANDLING_CAMERA_APPLY_DEFAULTS_ON_STARTUP",
+            True
+        )
+        and not app.config.get("TESTING", False)
+    ):
+        from app.hardware.camera.camera_controls import (
+            restore_camera_defaults
+        )
+
+        try:
+            result = restore_camera_defaults(
+                device=app.config.get(
+                    "CANDLING_CAMERA_DEVICE",
+                    "/dev/video0"
+                ),
+                timeout=int(app.config.get(
+                    "CANDLING_CAMERA_CONTROL_TIMEOUT",
+                    10
+                ))
+            )
+
+            app.logger.info(
+                "Applied and verified UGREEN camera driver defaults "
+                "for %s (%d controls).",
+                result["device"],
+                len(result["updated"])
+            )
+
+        except Exception as error:
+            app.logger.warning(
+                "Unable to apply UGREEN camera defaults during startup: %s. "
+                "The application will continue; check the webcam connection "
+                "and camera permissions.",
+                error
+            )
+
     return app

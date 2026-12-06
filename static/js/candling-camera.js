@@ -42,7 +42,7 @@ document.addEventListener("DOMContentLoaded", () => {
     stylesheet.rel = "stylesheet";
 
     stylesheet.href =
-        "/static/css/candling-camera.css?v=3";
+        "/static/css/candling-camera.css?v=4";
 
     document.head.appendChild(stylesheet);
 
@@ -168,6 +168,103 @@ document.addEventListener("DOMContentLoaded", () => {
             </div>
 
         </div>
+
+
+
+        <!-- CAMERA SETTINGS -->
+
+        <section
+            class="candling-camera-settings"
+            aria-labelledby="candling-camera-settings-title"
+        >
+
+            <div class="candling-camera-settings-heading">
+
+                <div>
+                    <span class="candling-camera-settings-eyebrow">
+                        IMAGE TUNING
+                    </span>
+
+                    <h4 id="candling-camera-settings-title">
+                        Camera Settings
+                    </h4>
+
+                    <p>
+                        Adjust the UGREEN webcam's hardware parameters
+                        for clearer and more consistent candling images.
+                    </p>
+                </div>
+
+                <span
+                    id="candling-camera-settings-status"
+                    class="candling-camera-settings-status"
+                    data-state="loading"
+                    role="status"
+                    aria-live="polite"
+                >
+                    Loading settings...
+                </span>
+
+            </div>
+
+            <div class="candling-camera-settings-notice">
+                <strong>Camera access note</strong>
+                <span>
+                    SmartHatchML applies the UGREEN webcam driver's reported
+                    defaults at application startup. Manual adjustments remain
+                    active until the next restart. Restore Defaults returns to
+                    the same baseline.
+                </span>
+            </div>
+
+            <div
+                id="candling-camera-settings-grid"
+                class="candling-camera-settings-grid"
+            >
+                <div class="candling-camera-settings-loading">
+                    Retrieving camera capabilities and current settings...
+                </div>
+            </div>
+
+            <div class="candling-camera-settings-footer">
+
+                <small id="candling-camera-settings-help">
+                    Changes are staged until you select Apply Settings.
+                </small>
+
+                <div class="candling-camera-settings-actions">
+
+                    <button
+                        class="button button-secondary"
+                        id="candling-camera-settings-refresh"
+                        type="button"
+                    >
+                        Refresh
+                    </button>
+
+                    <button
+                        class="button button-secondary"
+                        id="candling-camera-settings-reset"
+                        type="button"
+                        disabled
+                    >
+                        Restore Defaults
+                    </button>
+
+                    <button
+                        class="button button-primary"
+                        id="candling-camera-settings-apply"
+                        type="button"
+                        disabled
+                    >
+                        Apply Settings
+                    </button>
+
+                </div>
+
+            </div>
+
+        </section>
 
 
         <!-- CAMERA INFORMATION AND CAPTURE -->
@@ -302,6 +399,30 @@ document.addEventListener("DOMContentLoaded", () => {
         "candling-session-list"
     );
 
+    const cameraSettingsGrid = document.getElementById(
+        "candling-camera-settings-grid"
+    );
+
+    const cameraSettingsStatus = document.getElementById(
+        "candling-camera-settings-status"
+    );
+
+    const cameraSettingsHelp = document.getElementById(
+        "candling-camera-settings-help"
+    );
+
+    const cameraSettingsRefreshButton = document.getElementById(
+        "candling-camera-settings-refresh"
+    );
+
+    const cameraSettingsResetButton = document.getElementById(
+        "candling-camera-settings-reset"
+    );
+
+    const cameraSettingsApplyButton = document.getElementById(
+        "candling-camera-settings-apply"
+    );
+
 
     // ==========================================
     // CAMERA STATE
@@ -316,6 +437,23 @@ document.addEventListener("DOMContentLoaded", () => {
     let stopPromise = null;
 
     let cancelStart = false;
+
+    // Camera settings are maintained separately from the preview state.
+    // Draft values are not sent to the hardware until Apply Settings.
+    let cameraCapabilities = null;
+
+    let appliedCameraSettings = null;
+
+    let draftCameraSettings = null;
+
+    let cameraSettingsLoaded = false;
+
+    let cameraSettingsBusy = false;
+
+    // True when the operator has staged the complete driver-reported
+    // default profile. This uses the dedicated backend reset operation
+    // so inactive dependent controls are restored safely as well.
+    let restoreDefaultsPending = false;
 
 
     function createStreamId() {
@@ -420,6 +558,954 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
     // ==========================================
+    // CAMERA SETTINGS DEFINITIONS
+    // ==========================================
+
+    const CAMERA_SETTING_GROUPS = [
+        {
+            id: "image",
+            title: "Image Appearance",
+            description: "Tune brightness, color, contrast, and image detail.",
+            controls: [
+                "brightness",
+                "contrast",
+                "saturation",
+                "hue",
+                "gamma",
+                "gain",
+                "sharpness",
+                "backlight_compensation"
+            ]
+        },
+        {
+            id: "white-balance",
+            title: "White Balance",
+            description: "Control how the camera compensates for light color.",
+            controls: [
+                "white_balance_automatic",
+                "white_balance_temperature"
+            ]
+        },
+        {
+            id: "exposure",
+            title: "Exposure",
+            description: "Adjust exposure behavior and frame-rate handling.",
+            controls: [
+                "auto_exposure",
+                "exposure_time_absolute",
+                "exposure_dynamic_framerate"
+            ]
+        },
+        {
+            id: "lighting",
+            title: "Lighting Frequency",
+            description: "Match local electrical lighting to help reduce flicker.",
+            controls: [
+                "power_line_frequency"
+            ]
+        }
+    ];
+
+
+    const CAMERA_SETTING_LABELS = {
+        brightness: {
+            label: "Brightness",
+            description: "Overall light level of the image."
+        },
+        contrast: {
+            label: "Contrast",
+            description: "Difference between lighter and darker areas."
+        },
+        saturation: {
+            label: "Saturation",
+            description: "Intensity of image colors."
+        },
+        hue: {
+            label: "Hue",
+            description: "Adjust the overall color tone."
+        },
+        gamma: {
+            label: "Gamma",
+            description: "Adjust midtone brightness."
+        },
+        gain: {
+            label: "Gain",
+            description: "Sensor amplification; high values may add image noise."
+        },
+        sharpness: {
+            label: "Sharpness",
+            description: "Enhance or soften visible edge detail."
+        },
+        backlight_compensation: {
+            label: "Backlight Compensation",
+            description: "Compensate for strong light behind the subject."
+        },
+        white_balance_automatic: {
+            label: "Automatic White Balance",
+            description: "Let the camera automatically correct color temperature."
+        },
+        white_balance_temperature: {
+            label: "White Balance Temperature",
+            description: "Manual color temperature, measured in Kelvin."
+        },
+        auto_exposure: {
+            label: "Exposure Mode",
+            description: "Choose automatic or manual exposure behavior."
+        },
+        exposure_time_absolute: {
+            label: "Exposure Time",
+            description: "Manual exposure control. Available in Manual Mode."
+        },
+        exposure_dynamic_framerate: {
+            label: "Dynamic Frame Rate",
+            description: "Allow the camera frame rate to vary with exposure."
+        },
+        power_line_frequency: {
+            label: "Power Line Frequency",
+            description: "Select the local AC lighting frequency."
+        }
+    };
+
+
+    const CAMERA_INTEGER_CONTROLS = new Set([
+        "brightness",
+        "contrast",
+        "saturation",
+        "hue",
+        "gamma",
+        "gain",
+        "sharpness",
+        "backlight_compensation",
+        "white_balance_temperature",
+        "exposure_time_absolute"
+    ]);
+
+
+    function escapeCameraHtml(value) {
+
+        return String(value)
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#039;");
+
+    }
+
+
+    function setCameraSettingsStatus(
+        message,
+        state = "info"
+    ) {
+
+        cameraSettingsStatus.textContent = message;
+
+        cameraSettingsStatus.dataset.state = state;
+
+    }
+
+
+    function getChangedCameraSettings() {
+
+        if (
+            !cameraSettingsLoaded ||
+            !appliedCameraSettings ||
+            !draftCameraSettings
+        ) {
+            return {};
+        }
+
+        const changed = {};
+
+        Object.keys(draftCameraSettings).forEach(name => {
+
+            const currentValue = Number(
+                appliedCameraSettings[name]
+            );
+
+            const draftValue = Number(
+                draftCameraSettings[name]
+            );
+
+            if (
+                Number.isFinite(currentValue) &&
+                Number.isFinite(draftValue) &&
+                currentValue !== draftValue
+            ) {
+                changed[name] = draftValue;
+            }
+
+        });
+
+        return changed;
+
+    }
+
+
+    function getCameraSettingsPayload() {
+
+        const payload = getChangedCameraSettings();
+
+        // The backend correctly rejects manual temperature changes
+        // while automatic white balance is enabled.
+        if (
+            Number(draftCameraSettings?.white_balance_automatic) === 1
+        ) {
+            delete payload.white_balance_temperature;
+        }
+
+        // Exposure time is only writable in manual exposure mode.
+        if (
+            Number(draftCameraSettings?.auto_exposure) !== 1
+        ) {
+            delete payload.exposure_time_absolute;
+        }
+
+        return payload;
+
+    }
+
+
+    function renderCameraSettingControl(name) {
+
+        const specification = cameraCapabilities?.[name];
+
+        const metadata = CAMERA_SETTING_LABELS[name];
+
+        if (
+            !specification ||
+            !metadata ||
+            !Object.prototype.hasOwnProperty.call(
+                draftCameraSettings || {},
+                name
+            )
+        ) {
+            return "";
+        }
+
+        const inputId = `candling-camera-setting-${name}`;
+
+        const value = Number(draftCameraSettings[name]);
+
+        const label = escapeCameraHtml(metadata.label);
+
+        const description = escapeCameraHtml(
+            metadata.description
+        );
+
+
+        // --------------------------------------
+        // BOOLEAN CONTROL
+        // --------------------------------------
+
+        if (specification.kind === "boolean") {
+
+            return `
+                <label
+                    class="candling-camera-setting candling-camera-setting-toggle"
+                    for="${inputId}"
+                >
+
+                    <span class="candling-camera-setting-copy">
+                        <strong>${label}</strong>
+                        <small>${description}</small>
+                    </span>
+
+                    <span class="candling-camera-switch">
+
+                        <input
+                            id="${inputId}"
+                            type="checkbox"
+                            data-camera-control="${name}"
+                            ${value === 1 ? "checked" : ""}
+                        >
+
+                        <span
+                            class="candling-camera-switch-track"
+                            aria-hidden="true"
+                        ></span>
+
+                    </span>
+
+                </label>
+            `;
+
+        }
+
+
+        // --------------------------------------
+        // MENU CONTROL
+        // --------------------------------------
+
+        if (specification.kind === "menu") {
+
+            const options = Array.isArray(specification.options)
+                ? specification.options
+                : [];
+
+            const optionMarkup = options.map(option => {
+
+                const optionValue = Number(option.value);
+
+                const selected = optionValue === value
+                    ? "selected"
+                    : "";
+
+                return `
+                    <option
+                        value="${optionValue}"
+                        ${selected}
+                    >
+                        ${escapeCameraHtml(option.label)}
+                    </option>
+                `;
+
+            }).join("");
+
+            return `
+                <div class="candling-camera-setting candling-camera-setting-select">
+
+                    <div class="candling-camera-setting-copy">
+                        <label for="${inputId}">
+                            <strong>${label}</strong>
+                        </label>
+                        <small>${description}</small>
+                    </div>
+
+                    <select
+                        id="${inputId}"
+                        data-camera-control="${name}"
+                    >
+                        ${optionMarkup}
+                    </select>
+
+                </div>
+            `;
+
+        }
+
+
+        // --------------------------------------
+        // INTEGER / RANGE CONTROL
+        // --------------------------------------
+
+        if (
+            specification.kind === "integer" &&
+            CAMERA_INTEGER_CONTROLS.has(name)
+        ) {
+
+            const minimum = Number(specification.min);
+            const maximum = Number(specification.max);
+
+            return `
+                <div class="candling-camera-setting candling-camera-setting-range">
+
+                    <div class="candling-camera-setting-range-heading">
+
+                        <div class="candling-camera-setting-copy">
+                            <label for="${inputId}">
+                                <strong>${label}</strong>
+                            </label>
+                            <small>${description}</small>
+                        </div>
+
+                        <output
+                            class="candling-camera-setting-value"
+                            data-camera-setting-output="${name}"
+                            for="${inputId}"
+                        >
+                            ${value}
+                        </output>
+
+                    </div>
+
+                    <input
+                        id="${inputId}"
+                        type="range"
+                        min="${minimum}"
+                        max="${maximum}"
+                        step="1"
+                        value="${value}"
+                        data-camera-control="${name}"
+                    >
+
+                    <div class="candling-camera-range-limits">
+                        <span>${minimum}</span>
+                        <span>${maximum}</span>
+                    </div>
+
+                </div>
+            `;
+
+        }
+
+        return "";
+
+    }
+
+
+    function renderCameraSettings() {
+
+        if (
+            !cameraSettingsLoaded ||
+            !cameraCapabilities ||
+            !draftCameraSettings
+        ) {
+            return;
+        }
+
+        const groupMarkup = CAMERA_SETTING_GROUPS.map(group => {
+
+            const controlsMarkup = group.controls
+                .map(renderCameraSettingControl)
+                .filter(Boolean)
+                .join("");
+
+            if (!controlsMarkup) {
+                return "";
+            }
+
+            return `
+                <section
+                    class="candling-camera-settings-group"
+                    data-settings-group="${group.id}"
+                >
+
+                    <div class="candling-camera-settings-group-heading">
+                        <h5>${escapeCameraHtml(group.title)}</h5>
+                        <p>${escapeCameraHtml(group.description)}</p>
+                    </div>
+
+                    <div class="candling-camera-settings-fields">
+                        ${controlsMarkup}
+                    </div>
+
+                </section>
+            `;
+
+        }).join("");
+
+        cameraSettingsGrid.innerHTML = groupMarkup ||
+            '<div class="candling-camera-settings-loading">No supported camera controls were returned by the camera service.</div>';
+
+        updateCameraSettingsUI();
+
+    }
+
+
+    function updateCameraSettingsUI() {
+
+        if (!cameraSettingsGrid) {
+            return;
+        }
+
+        const isTransitioning = (
+            cameraState === "starting" ||
+            cameraState === "stopping" ||
+            capturing ||
+            cameraState === "capturing"
+        );
+
+        const changed = getChangedCameraSettings();
+
+        const payload = getCameraSettingsPayload();
+
+        const hasChanges = (
+            restoreDefaultsPending ||
+            Object.keys(changed).length > 0
+        );
+
+        const canApply = (
+            restoreDefaultsPending ||
+            Object.keys(payload).length > 0
+        );
+
+
+        cameraSettingsGrid
+            .querySelectorAll("[data-camera-control]")
+            .forEach(input => {
+
+                const name = input.dataset.cameraControl;
+
+                let dependencyDisabled = false;
+
+                if (name === "white_balance_temperature") {
+                    dependencyDisabled =
+                        Number(draftCameraSettings?.white_balance_automatic) === 1;
+                }
+
+                if (name === "exposure_time_absolute") {
+                    dependencyDisabled =
+                        Number(draftCameraSettings?.auto_exposure) !== 1;
+                }
+
+                input.disabled = (
+                    cameraSettingsBusy ||
+                    isTransitioning ||
+                    dependencyDisabled
+                );
+
+            });
+
+
+        cameraSettingsRefreshButton.disabled = (
+            cameraSettingsBusy ||
+            isTransitioning
+        );
+
+        cameraSettingsResetButton.disabled = (
+            !cameraSettingsLoaded ||
+            cameraSettingsBusy ||
+            isTransitioning
+        );
+
+        cameraSettingsApplyButton.disabled = (
+            !cameraSettingsLoaded ||
+            cameraSettingsBusy ||
+            isTransitioning ||
+            !hasChanges ||
+            !canApply
+        );
+
+
+        if (cameraSettingsBusy) {
+
+            cameraSettingsHelp.textContent =
+                "Communicating with the camera. Please wait.";
+
+        } else if (isTransitioning) {
+
+            cameraSettingsHelp.textContent =
+                "Camera preview or capture is changing state. Settings are temporarily unavailable.";
+
+        } else if (
+            cameraState === "live" ||
+            cameraState === "connecting" ||
+            cameraState === "error"
+        ) {
+
+            cameraSettingsHelp.textContent =
+                "Preview is active. Applying or refreshing settings will stop the preview first.";
+
+        } else if (hasChanges) {
+
+            cameraSettingsHelp.textContent =
+                "You have unsaved changes. Select Apply Settings to send them to the webcam.";
+
+        } else {
+
+            cameraSettingsHelp.textContent =
+                "Changes are staged until you select Apply Settings.";
+
+        }
+
+
+        if (cameraSettingsBusy) {
+
+            cameraSettingsStatus.textContent =
+                "Communicating with camera...";
+
+            cameraSettingsStatus.dataset.state = "loading";
+
+        } else if (!cameraSettingsLoaded) {
+
+            // Preserve an existing error message from the loader.
+            if (
+                cameraSettingsStatus.dataset.state !== "error"
+            ) {
+                cameraSettingsStatus.textContent =
+                    "Settings unavailable";
+                cameraSettingsStatus.dataset.state = "error";
+            }
+
+        } else if (hasChanges) {
+
+            cameraSettingsStatus.textContent =
+                "Unsaved changes";
+            cameraSettingsStatus.dataset.state = "dirty";
+
+        } else {
+
+            cameraSettingsStatus.textContent =
+                "Settings synchronized";
+            cameraSettingsStatus.dataset.state = "success";
+
+        }
+
+    }
+
+
+    async function loadCameraSettings() {
+
+        if (cameraSettingsBusy) {
+            return;
+        }
+
+        if (
+            capturing ||
+            cameraState === "starting" ||
+            cameraState === "stopping"
+        ) {
+            setCameraSettingsStatus(
+                "Wait for the camera operation to finish.",
+                "error"
+            );
+            return;
+        }
+
+        cameraSettingsBusy = true;
+
+        updateCameraControls();
+
+        try {
+
+            // The camera control API shares the physical-camera lock
+            // with preview and capture. Stop an active preview first.
+            if (
+                streamId ||
+                cameraState === "live" ||
+                cameraState === "connecting" ||
+                cameraState === "error"
+            ) {
+                await stopCameraPreview(true);
+            }
+
+
+            const [capabilities, currentSettings] = await Promise.all([
+
+                fetch(
+                    "/api/candling/camera/controls/capabilities",
+                    {
+                        method: "GET",
+                        headers: {
+                            "Accept": "application/json"
+                        },
+                        cache: "no-store"
+                    }
+                ).then(parseCameraResponse),
+
+                fetch(
+                    "/api/candling/camera/controls",
+                    {
+                        method: "GET",
+                        headers: {
+                            "Accept": "application/json"
+                        },
+                        cache: "no-store"
+                    }
+                ).then(parseCameraResponse)
+
+            ]);
+
+
+            if (
+                !capabilities.capabilities ||
+                !currentSettings.controls
+            ) {
+                throw new Error(
+                    "The camera service returned incomplete settings data."
+                );
+            }
+
+
+            cameraCapabilities = capabilities.capabilities;
+            restoreDefaultsPending = false;
+
+            appliedCameraSettings = {
+                ...currentSettings.controls
+            };
+
+            draftCameraSettings = {
+                ...currentSettings.controls
+            };
+
+            cameraSettingsLoaded = true;
+
+            renderCameraSettings();
+
+            setCameraSettingsStatus(
+                `Settings loaded · ${currentSettings.device || "Camera"}`,
+                "success"
+            );
+
+        } catch (error) {
+
+            console.error(
+                "Unable to load UGREEN camera settings:",
+                error
+            );
+
+            setCameraSettingsStatus(
+                error.message,
+                "error"
+            );
+
+            setCameraFeedback(
+                `Unable to retrieve camera settings: ${error.message}`,
+                "error"
+            );
+
+            if (!cameraSettingsLoaded) {
+
+                cameraSettingsGrid.innerHTML = `
+                    <div class="candling-camera-settings-error">
+                        <strong>Unable to retrieve camera settings</strong>
+                        <span>${escapeCameraHtml(error.message)}</span>
+                        <small>
+                            Check the webcam connection and make sure
+                            another application is not using it.
+                        </small>
+                    </div>
+                `;
+
+            }
+
+        } finally {
+
+            cameraSettingsBusy = false;
+
+            updateCameraControls();
+
+        }
+
+    }
+
+
+    function restoreCameraDefaults() {
+
+        if (
+            !cameraSettingsLoaded ||
+            !cameraCapabilities ||
+            !appliedCameraSettings
+        ) {
+            return;
+        }
+
+        const defaults = {};
+
+        Object.entries(cameraCapabilities).forEach(
+            ([name, specification]) => {
+
+                if (
+                    Object.prototype.hasOwnProperty.call(
+                        specification,
+                        "default"
+                    )
+                ) {
+                    defaults[name] = Number(
+                        specification.default
+                    );
+                }
+
+            }
+        );
+
+
+        // Include every driver-reported default, including values that
+        // are temporarily inactive in automatic modes. The backend reset
+        // endpoint switches to manual modes, writes those values, and then
+        // restores the driver's requested automatic modes.
+        restoreDefaultsPending = true;
+
+        draftCameraSettings = {
+            ...appliedCameraSettings,
+            ...defaults
+        };
+
+        renderCameraSettings();
+
+        setCameraSettingsStatus(
+            "Driver defaults staged · select Apply Settings to confirm",
+            "dirty"
+        );
+
+    }
+
+
+    async function applyCameraSettings() {
+
+        if (
+            !cameraSettingsLoaded ||
+            cameraSettingsBusy ||
+            capturing ||
+            cameraState === "starting" ||
+            cameraState === "stopping"
+        ) {
+            return;
+        }
+
+        const restoringDefaults = restoreDefaultsPending;
+        const controls = restoringDefaults
+            ? getChangedCameraSettings()
+            : getCameraSettingsPayload();
+
+        if (
+            !restoringDefaults &&
+            Object.keys(controls).length === 0
+        ) {
+
+            setCameraSettingsStatus(
+                "There are no applicable changes to save.",
+                "info"
+            );
+
+            return;
+
+        }
+
+
+        cameraSettingsBusy = true;
+
+        updateCameraControls();
+
+        try {
+
+            // Applying controls requires exclusive camera access.
+            // The preview is stopped automatically before the request.
+            if (
+                streamId ||
+                cameraState !== "idle"
+            ) {
+                await stopCameraPreview(true);
+            }
+
+
+            const endpoint = restoringDefaults
+                ? "/api/candling/camera/controls/defaults"
+                : "/api/candling/camera/controls";
+
+            const requestOptions = {
+                method: "POST",
+                headers: {
+                    "Accept": "application/json"
+                },
+                cache: "no-store"
+            };
+
+            requestOptions.headers["Content-Type"] =
+                "application/json";
+            requestOptions.body = JSON.stringify({
+                controls
+            });
+
+            const response = await fetch(
+                endpoint,
+                requestOptions
+            );
+
+            const data = await parseCameraResponse(response);
+
+            if (!data.controls) {
+                throw new Error(
+                    "The camera did not return verified settings."
+                );
+            }
+
+
+            // Use the hardware readback as the source of truth.
+            appliedCameraSettings = {
+                ...data.controls
+            };
+
+            draftCameraSettings = {
+                ...data.controls
+            };
+
+            restoreDefaultsPending = false;
+
+            renderCameraSettings();
+
+            setCameraSettingsStatus(
+                restoringDefaults
+                    ? "Driver defaults applied and verified"
+                    : "Settings applied and verified",
+                "success"
+            );
+
+            setCameraFeedback(
+                restoringDefaults
+                    ? "The UGREEN webcam's driver-reported defaults were restored and verified. These settings will be applied again the next time SmartHatchML starts."
+                    : "Camera settings were applied successfully. The updated parameters will be used for the next preview and candling capture.",
+                "success"
+            );
+
+        } catch (error) {
+
+            console.error(
+                "Unable to apply UGREEN camera settings:",
+                error
+            );
+
+            setCameraSettingsStatus(
+                error.message,
+                "error"
+            );
+
+            setCameraFeedback(
+                `Unable to apply camera settings: ${error.message}`,
+                "error"
+            );
+
+        } finally {
+
+            cameraSettingsBusy = false;
+
+            updateCameraControls();
+
+        }
+
+    }
+
+
+    function handleCameraSettingInput(event) {
+
+        const input = event.target.closest(
+            "[data-camera-control]"
+        );
+
+        if (!input || !cameraSettingsLoaded) {
+            return;
+        }
+
+        const name = input.dataset.cameraControl;
+
+        const specification = cameraCapabilities?.[name];
+
+        if (!specification) {
+            return;
+        }
+
+        let value;
+
+        if (specification.kind === "boolean") {
+            value = input.checked ? 1 : 0;
+        } else {
+            value = Number(input.value);
+        }
+
+        if (!Number.isFinite(value)) {
+            return;
+        }
+
+        draftCameraSettings[name] = value;
+
+        // Keep the staged reset active. The backend merges this manual
+        // edit over the complete driver-default profile.
+
+        const output = cameraSettingsGrid.querySelector(
+            `[data-camera-setting-output="${name}"]`
+        );
+
+        if (output) {
+            output.textContent = String(value);
+        }
+
+        updateCameraSettingsUI();
+
+    }
+
+
+    // ==========================================
     // CAMERA CONTROL STATES
     // ==========================================
 
@@ -435,15 +1521,23 @@ document.addEventListener("DOMContentLoaded", () => {
 
         const releaseError = cameraState === "error";
 
-        const busy = capturing || starting || stopping;
+        const busy =
+            capturing ||
+            starting ||
+            stopping ||
+            cameraSettingsBusy;
 
         captureButton.disabled = busy || releaseError;
 
         startPreviewButton.disabled =
-            capturing || cameraState !== "idle";
+            capturing ||
+            cameraSettingsBusy ||
+            cameraState !== "idle";
 
         stopPreviewButton.disabled =
-            capturing || !(connecting || live || releaseError);
+            capturing ||
+            cameraSettingsBusy ||
+            !(connecting || live || releaseError);
 
 
         captureButton.innerHTML = capturing
@@ -520,6 +1614,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
 
         liveIndicator.hidden = !live;
+
+        updateCameraSettingsUI();
 
     }
 
@@ -1231,6 +2327,30 @@ document.addEventListener("DOMContentLoaded", () => {
     );
 
 
+    cameraSettingsGrid.addEventListener(
+        "input",
+        handleCameraSettingInput
+    );
+
+
+    cameraSettingsRefreshButton.addEventListener(
+        "click",
+        loadCameraSettings
+    );
+
+
+    cameraSettingsResetButton.addEventListener(
+        "click",
+        restoreCameraDefaults
+    );
+
+
+    cameraSettingsApplyButton.addEventListener(
+        "click",
+        applyCameraSettings
+    );
+
+
     batchSelect.addEventListener(
         "change",
         clearCameraFeedback
@@ -1338,9 +2458,12 @@ document.addEventListener("DOMContentLoaded", () => {
 
     updateCameraControls();
 
+    // Load supported hardware controls and current webcam values.
+    loadCameraSettings();
+
 
     console.log(
-        "SmartHatchML automated candling camera initialized with live preview."
+        "SmartHatchML candling camera initialized with live preview and hardware settings."
     );
 
 });

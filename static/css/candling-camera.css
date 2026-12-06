@@ -1,6 +1,5 @@
-
 /* ==========================================
-   SMART HATCH ML CAMERA CAPTURE
+   SMARTHATCHML CANDLING CAMERA
 ========================================== */
 
 .candling-camera-panel {
@@ -16,48 +15,53 @@
 ========================================== */
 
 .candling-camera-preview {
-    margin-top: 18px;
-    margin-bottom: 20px;
+    margin: 18px 0 20px;
     padding: 15px;
     background: var(--surface-secondary, #f5f7fa);
     border: 1px solid var(--border-color, #e5e7eb);
     border-radius: 12px;
 }
 
-.candling-camera-preview-heading {
+.candling-camera-preview-heading,
+.candling-camera-preview-controls {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 15px;
+}
+
+.candling-camera-preview-heading {
     margin-bottom: 13px;
 }
 
-.candling-camera-preview-heading > div {
+.candling-camera-preview-heading > div,
+.candling-camera-preview-information {
     display: flex;
     flex-direction: column;
     gap: 5px;
 }
 
-.candling-camera-preview-heading strong {
+.candling-camera-preview-heading strong,
+.candling-camera-preview-information strong {
     color: var(--text-primary, #1f2937);
     font-size: 13px;
     font-weight: 750;
 }
 
-.candling-camera-preview-heading small {
+.candling-camera-preview-heading small,
+.candling-camera-preview-information small {
     color: var(--text-secondary, #6b7280);
     font-size: 11px;
     line-height: 1.5;
 }
 
-/* ==========================================
-   LIVE INDICATOR
-========================================== */
+/* Live indicator */
 
 .candling-camera-live-indicator {
     display: inline-flex;
     align-items: center;
     gap: 7px;
+    flex-shrink: 0;
     padding: 7px 11px;
     border-radius: 20px;
     background: #e9f7ef;
@@ -65,7 +69,6 @@
     font-size: 10px;
     font-weight: 800;
     letter-spacing: 0.5px;
-    flex-shrink: 0;
 }
 
 .candling-camera-live-indicator span {
@@ -76,18 +79,16 @@
     box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.13);
 }
 
-/* ==========================================
-   PREVIEW FRAME
-========================================== */
+/* Preview frame */
 
 .candling-camera-preview-frame {
     position: relative;
     display: flex;
-    justify-content: center;
     align-items: center;
+    justify-content: center;
     width: 100%;
-    aspect-ratio: 16 / 9;
     max-height: 540px;
+    aspect-ratio: 16 / 9;
     overflow: hidden;
     background: #101820;
     border: 1px solid #263747;
@@ -102,9 +103,7 @@
     background: #101820;
 }
 
-/* ==========================================
-   PREVIEW PLACEHOLDER
-========================================== */
+/* Preview placeholder */
 
 .candling-camera-preview-placeholder {
     display: flex;
@@ -113,8 +112,8 @@
     justify-content: center;
     gap: 9px;
     padding: 20px;
-    text-align: center;
     color: #e2e8f0;
+    text-align: center;
 }
 
 .candling-camera-preview-icon {
@@ -137,36 +136,16 @@
     font-size: 11px;
 }
 
-/* ==========================================
-   PREVIEW CONTROLS
-========================================== */
+/* Preview controls */
 
 .candling-camera-preview-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
     margin-top: 14px;
 }
 
-.candling-camera-preview-information {
+.candling-camera-preview-actions,
+.candling-camera-settings-actions {
     display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.candling-camera-preview-information strong {
-    color: var(--text-primary, #1f2937);
-    font-size: 12px;
-}
-
-.candling-camera-preview-information small {
-    color: var(--text-secondary, #6b7280);
-    font-size: 10px;
-}
-
-.candling-camera-preview-actions {
-    display: flex;
+    align-items: center;
     gap: 9px;
     flex-wrap: wrap;
 }
@@ -176,13 +155,372 @@
     justify-content: center;
 }
 
-.candling-camera-preview-actions button:disabled {
+.candling-camera-preview-actions button:disabled,
+.candling-camera-settings-actions button:disabled {
     opacity: 0.55;
     cursor: not-allowed;
 }
 
 /* ==========================================
-   CAMERA DEVICE
+   CAMERA SETTINGS PANEL
+========================================== */
+
+.candling-camera-settings {
+    margin: 0 0 20px;
+    padding: 18px;
+    background: var(--surface-primary, #ffffff);
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 12px;
+}
+
+.candling-camera-settings-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 18px;
+    margin-bottom: 15px;
+}
+
+.candling-camera-settings-eyebrow {
+    display: block;
+    margin-bottom: 5px;
+    color: var(--accent-color, #2563eb);
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 0.9px;
+}
+
+.candling-camera-settings-heading h4 {
+    margin: 0;
+    color: var(--text-primary, #1f2937);
+    font-size: 16px;
+    font-weight: 750;
+}
+
+.candling-camera-settings-heading p {
+    max-width: 650px;
+    margin: 6px 0 0;
+    color: var(--text-secondary, #6b7280);
+    font-size: 11px;
+    line-height: 1.6;
+}
+
+.candling-camera-settings-status {
+    display: inline-flex;
+    align-items: center;
+    flex-shrink: 0;
+    max-width: 310px;
+    padding: 7px 10px;
+    border: 1px solid transparent;
+    border-radius: 20px;
+    font-size: 10px;
+    font-weight: 750;
+    line-height: 1.4;
+    overflow-wrap: anywhere;
+}
+
+.candling-camera-settings-status[data-state="loading"],
+.candling-camera-settings-status[data-state="info"] {
+    background: #eff6ff;
+    border-color: #bfdbfe;
+    color: #1d4ed8;
+}
+
+.candling-camera-settings-status[data-state="success"] {
+    background: #ecfdf3;
+    border-color: #bbf7d0;
+    color: #15803d;
+}
+
+.candling-camera-settings-status[data-state="dirty"] {
+    background: #fff7ed;
+    border-color: #fed7aa;
+    color: #c2410c;
+}
+
+.candling-camera-settings-status[data-state="error"] {
+    background: #fef2f2;
+    border-color: #fecaca;
+    color: #b91c1c;
+}
+
+.candling-camera-settings-notice {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    margin-bottom: 16px;
+    padding: 10px 12px;
+    border: 1px solid #dbeafe;
+    border-radius: 8px;
+    background: #f8fbff;
+    color: #475569;
+    font-size: 10px;
+    line-height: 1.55;
+}
+
+.candling-camera-settings-notice strong {
+    flex-shrink: 0;
+    color: #1e40af;
+    font-weight: 750;
+}
+
+/* Settings group layout */
+
+.candling-camera-settings-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 13px;
+}
+
+.candling-camera-settings-group {
+    min-width: 0;
+    padding: 14px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    background: var(--surface-secondary, #f8fafc);
+}
+
+.candling-camera-settings-group-heading {
+    margin-bottom: 13px;
+}
+
+.candling-camera-settings-group-heading h5 {
+    margin: 0;
+    color: var(--text-primary, #1f2937);
+    font-size: 12px;
+    font-weight: 800;
+}
+
+.candling-camera-settings-group-heading p {
+    margin: 5px 0 0;
+    color: var(--text-secondary, #64748b);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.candling-camera-settings-fields {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 15px 18px;
+}
+
+.candling-camera-setting {
+    min-width: 0;
+}
+
+.candling-camera-setting-copy {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    min-width: 0;
+}
+
+.candling-camera-setting-copy strong,
+.candling-camera-setting-copy label {
+    color: var(--text-primary, #1f2937);
+    font-size: 11px;
+    font-weight: 750;
+}
+
+.candling-camera-setting-copy small {
+    color: var(--text-secondary, #64748b);
+    font-size: 9px;
+    line-height: 1.45;
+}
+
+/* Range controls */
+
+.candling-camera-setting-range {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.candling-camera-setting-range-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.candling-camera-setting-value {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 38px;
+    padding: 4px 7px;
+    border: 1px solid var(--border-color, #dbe1e8);
+    border-radius: 6px;
+    background: #ffffff;
+    color: var(--text-primary, #1f2937);
+    font-size: 10px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+}
+
+.candling-camera-setting-range input[type="range"] {
+    width: 100%;
+    margin: 0;
+    accent-color: var(--accent-color, #2563eb);
+    cursor: pointer;
+}
+
+.candling-camera-range-limits {
+    display: flex;
+    justify-content: space-between;
+    color: var(--text-secondary, #94a3b8);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Select controls */
+
+.candling-camera-setting-select {
+    display: flex;
+    flex-direction: column;
+    gap: 9px;
+}
+
+.candling-camera-setting-select select {
+    width: 100%;
+    min-height: 36px;
+    padding: 7px 9px;
+    border: 1px solid var(--border-color, #cbd5e1);
+    border-radius: 7px;
+    background: #ffffff;
+    color: var(--text-primary, #1f2937);
+    font-size: 11px;
+}
+
+.candling-camera-setting-select select:focus,
+.candling-camera-setting-range input:focus-visible,
+.candling-camera-switch input:focus-visible + .candling-camera-switch-track {
+    outline: 2px solid var(--accent-color, #2563eb);
+    outline-offset: 2px;
+}
+
+/* Toggle controls */
+
+.candling-camera-setting-toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 55px;
+}
+
+.candling-camera-switch {
+    position: relative;
+    display: inline-flex;
+    flex-shrink: 0;
+    align-items: center;
+}
+
+.candling-camera-switch input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+}
+
+.candling-camera-switch-track {
+    position: relative;
+    display: block;
+    width: 36px;
+    height: 20px;
+    border-radius: 20px;
+    background: #cbd5e1;
+    cursor: pointer;
+    transition: background 0.18s ease;
+}
+
+.candling-camera-switch-track::after {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: #ffffff;
+    content: "";
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.2);
+    transition: transform 0.18s ease;
+}
+
+.candling-camera-switch input:checked + .candling-camera-switch-track {
+    background: #2563eb;
+}
+
+.candling-camera-switch input:checked + .candling-camera-switch-track::after {
+    transform: translateX(16px);
+}
+
+.candling-camera-switch input:disabled + .candling-camera-switch-track {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+/* Disabled / loading / error states */
+
+.candling-camera-settings-grid input:disabled,
+.candling-camera-settings-grid select:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+}
+
+.candling-camera-settings-loading,
+.candling-camera-settings-error {
+    grid-column: 1 / -1;
+    display: flex;
+    flex-direction: column;
+    gap: 7px;
+    padding: 20px;
+    border: 1px dashed var(--border-color, #cbd5e1);
+    border-radius: 9px;
+    color: var(--text-secondary, #64748b);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.candling-camera-settings-error strong {
+    color: #b91c1c;
+    font-size: 12px;
+}
+
+.candling-camera-settings-error span {
+    color: var(--text-primary, #334155);
+}
+
+.candling-camera-settings-error small {
+    color: var(--text-secondary, #64748b);
+}
+
+/* Settings footer */
+
+.candling-camera-settings-footer {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 15px;
+    margin-top: 16px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.candling-camera-settings-footer > small {
+    max-width: 360px;
+    color: var(--text-secondary, #64748b);
+    font-size: 10px;
+    line-height: 1.5;
+}
+
+.candling-camera-settings-actions .button {
+    min-width: 105px;
+    justify-content: center;
+}
+
+/* ==========================================
+   CAMERA DEVICE AND CAPTURE ACTIONS
 ========================================== */
 
 .candling-camera-layout {
@@ -224,9 +562,9 @@
 }
 
 .candling-camera-information strong {
+    color: var(--text-primary, #1f2937);
     font-size: 13px;
     font-weight: 750;
-    color: var(--text-primary, #1f2937);
 }
 
 .candling-camera-information small {
@@ -237,8 +575,8 @@
 }
 
 .candling-camera-badge {
-    margin-left: auto;
     flex-shrink: 0;
+    margin-left: auto;
     padding: 6px 9px;
     border-radius: 20px;
     background: #e9f7ef;
@@ -247,10 +585,6 @@
     font-weight: 800;
     letter-spacing: 0.5px;
 }
-
-/* ==========================================
-   CAPTURE ACTIONS
-========================================== */
 
 .candling-camera-actions {
     display: flex;
@@ -291,27 +625,30 @@
 
 .candling-camera-feedback[data-state="info"] {
     background: #eff6ff;
-    color: #1d4ed8;
     border: 1px solid #bfdbfe;
+    color: #1d4ed8;
 }
 
 .candling-camera-feedback[data-state="success"] {
     background: #ecfdf3;
-    color: #15803d;
     border: 1px solid #bbf7d0;
+    color: #15803d;
 }
 
 .candling-camera-feedback[data-state="error"] {
     background: #fef2f2;
-    color: #b91c1c;
     border: 1px solid #fecaca;
+    color: #b91c1c;
 }
 
 /* ==========================================
-   RESPONSIVE
+   RESPONSIVE LAYOUT
 ========================================== */
 
-@media (max-width: 850px) {
+@media (max-width: 900px) {
+    .candling-camera-settings-grid {
+        grid-template-columns: 1fr;
+    }
 
     .candling-camera-layout {
         grid-template-columns: 1fr;
@@ -328,6 +665,38 @@
     .candling-camera-actions small {
         max-width: none;
         text-align: left;
+    }
+}
+
+@media (max-width: 650px) {
+    .candling-camera-settings {
+        padding: 13px;
+    }
+
+    .candling-camera-settings-heading {
+        flex-direction: column;
+    }
+
+    .candling-camera-settings-status {
+        max-width: 100%;
+    }
+
+    .candling-camera-settings-notice {
+        flex-direction: column;
+        gap: 3px;
+    }
+
+    .candling-camera-settings-footer {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .candling-camera-settings-actions {
+        width: 100%;
+    }
+
+    .candling-camera-settings-actions .button {
+        flex: 1 1 auto;
     }
 
     .candling-camera-preview-controls {
@@ -346,10 +715,13 @@
     .candling-camera-device {
         flex-wrap: wrap;
     }
+
+    .candling-camera-badge {
+        margin-left: 0;
+    }
 }
 
 @media (max-width: 480px) {
-
     .candling-camera-preview {
         padding: 10px;
     }
@@ -362,375 +734,15 @@
         aspect-ratio: 4 / 3;
     }
 
-    .candling-camera-badge {
-        margin-left: 0;
-    }
-}
-
-/* ==========================================
-   SMART HATCH ML CAMERA CAPTURE
-========================================== */
-
-.candling-camera-panel {
-    margin-bottom: 18px;
-}
-
-.candling-camera-panel [hidden] {
-    display: none !important;
-}
-
-/* ==========================================
-   LIVE CAMERA PREVIEW
-========================================== */
-
-.candling-camera-preview {
-    margin-top: 18px;
-    margin-bottom: 20px;
-    padding: 15px;
-    background: var(--surface-secondary, #f5f7fa);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 12px;
-}
-
-.candling-camera-preview-heading {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 15px;
-    margin-bottom: 13px;
-}
-
-.candling-camera-preview-heading > div {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.candling-camera-preview-heading strong {
-    color: var(--text-primary, #1f2937);
-    font-size: 13px;
-    font-weight: 750;
-}
-
-.candling-camera-preview-heading small {
-    color: var(--text-secondary, #6b7280);
-    font-size: 11px;
-    line-height: 1.5;
-}
-
-/* ==========================================
-   LIVE INDICATOR
-========================================== */
-
-.candling-camera-live-indicator {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    padding: 7px 11px;
-    border-radius: 20px;
-    background: #e9f7ef;
-    color: #16834a;
-    font-size: 10px;
-    font-weight: 800;
-    letter-spacing: 0.5px;
-    flex-shrink: 0;
-}
-
-.candling-camera-live-indicator span {
-    width: 7px;
-    height: 7px;
-    border-radius: 50%;
-    background: #16a34a;
-    box-shadow: 0 0 0 3px rgba(22, 163, 74, 0.13);
-}
-
-/* ==========================================
-   PREVIEW FRAME
-========================================== */
-
-.candling-camera-preview-frame {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    width: 100%;
-    aspect-ratio: 16 / 9;
-    max-height: 540px;
-    overflow: hidden;
-    background: #101820;
-    border: 1px solid #263747;
-    border-radius: 9px;
-}
-
-.candling-camera-preview-frame img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
-    background: #101820;
-}
-
-/* ==========================================
-   PREVIEW PLACEHOLDER
-========================================== */
-
-.candling-camera-preview-placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 9px;
-    padding: 20px;
-    text-align: center;
-    color: #e2e8f0;
-}
-
-.candling-camera-preview-icon {
-    display: grid;
-    place-items: center;
-    width: 58px;
-    height: 58px;
-    border-radius: 15px;
-    background: #253b50;
-    color: #93c5fd;
-    font-size: 30px;
-}
-
-.candling-camera-preview-placeholder strong {
-    font-size: 13px;
-}
-
-.candling-camera-preview-placeholder small {
-    color: #94a3b8;
-    font-size: 11px;
-}
-
-/* ==========================================
-   PREVIEW CONTROLS
-========================================== */
-
-.candling-camera-preview-controls {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 15px;
-    margin-top: 14px;
-}
-
-.candling-camera-preview-information {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-}
-
-.candling-camera-preview-information strong {
-    color: var(--text-primary, #1f2937);
-    font-size: 12px;
-}
-
-.candling-camera-preview-information small {
-    color: var(--text-secondary, #6b7280);
-    font-size: 10px;
-}
-
-.candling-camera-preview-actions {
-    display: flex;
-    gap: 9px;
-    flex-wrap: wrap;
-}
-
-.candling-camera-preview-actions .button {
-    min-width: 115px;
-    justify-content: center;
-}
-
-.candling-camera-preview-actions button:disabled {
-    opacity: 0.55;
-    cursor: not-allowed;
-}
-
-/* ==========================================
-   CAMERA DEVICE
-========================================== */
-
-.candling-camera-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    gap: 22px;
-    margin-top: 8px;
-}
-
-.candling-camera-device {
-    display: flex;
-    align-items: center;
-    gap: 14px;
-    min-width: 0;
-    padding: 17px;
-    background: var(--surface-secondary, #f5f7fa);
-    border: 1px solid var(--border-color, #e5e7eb);
-    border-radius: 12px;
-}
-
-.candling-camera-symbol {
-    display: grid;
-    place-items: center;
-    flex-shrink: 0;
-    width: 48px;
-    height: 48px;
-    border-radius: 12px;
-    background: #e9f2ff;
-    color: #2563eb;
-    font-size: 27px;
-}
-
-.candling-camera-information {
-    display: flex;
-    flex-direction: column;
-    gap: 5px;
-    min-width: 0;
-}
-
-.candling-camera-information strong {
-    font-size: 13px;
-    font-weight: 750;
-    color: var(--text-primary, #1f2937);
-}
-
-.candling-camera-information small {
-    color: var(--text-secondary, #6b7280);
-    font-size: 11px;
-    line-height: 1.5;
-    overflow-wrap: anywhere;
-}
-
-.candling-camera-badge {
-    margin-left: auto;
-    flex-shrink: 0;
-    padding: 6px 9px;
-    border-radius: 20px;
-    background: #e9f7ef;
-    color: #16834a;
-    font-size: 9px;
-    font-weight: 800;
-    letter-spacing: 0.5px;
-}
-
-/* ==========================================
-   CAPTURE ACTIONS
-========================================== */
-
-.candling-camera-actions {
-    display: flex;
-    flex-direction: column;
-    align-items: flex-end;
-    gap: 9px;
-}
-
-.candling-camera-actions .button {
-    min-width: 190px;
-    justify-content: center;
-}
-
-.candling-camera-actions .button:disabled {
-    opacity: 0.65;
-    cursor: wait;
-}
-
-.candling-camera-actions small {
-    max-width: 240px;
-    color: var(--text-secondary, #6b7280);
-    font-size: 10px;
-    line-height: 1.5;
-    text-align: right;
-}
-
-/* ==========================================
-   CAMERA FEEDBACK
-========================================== */
-
-.candling-camera-feedback {
-    margin-top: 15px;
-    padding: 12px 14px;
-    border-radius: 9px;
-    font-size: 12px;
-    line-height: 1.6;
-}
-
-.candling-camera-feedback[data-state="info"] {
-    background: #eff6ff;
-    color: #1d4ed8;
-    border: 1px solid #bfdbfe;
-}
-
-.candling-camera-feedback[data-state="success"] {
-    background: #ecfdf3;
-    color: #15803d;
-    border: 1px solid #bbf7d0;
-}
-
-.candling-camera-feedback[data-state="error"] {
-    background: #fef2f2;
-    color: #b91c1c;
-    border: 1px solid #fecaca;
-}
-
-/* ==========================================
-   RESPONSIVE
-========================================== */
-
-@media (max-width: 850px) {
-
-    .candling-camera-layout {
+    .candling-camera-settings-fields {
         grid-template-columns: 1fr;
     }
 
-    .candling-camera-actions {
-        align-items: stretch;
-    }
-
-    .candling-camera-actions .button {
-        width: 100%;
-    }
-
-    .candling-camera-actions small {
-        max-width: none;
-        text-align: left;
-    }
-
-    .candling-camera-preview-controls {
-        align-items: flex-start;
+    .candling-camera-settings-actions {
         flex-direction: column;
     }
 
-    .candling-camera-preview-actions {
+    .candling-camera-settings-actions .button {
         width: 100%;
-    }
-
-    .candling-camera-preview-actions button {
-        flex: 1;
-    }
-
-    .candling-camera-device {
-        flex-wrap: wrap;
-    }
-}
-
-@media (max-width: 480px) {
-
-    .candling-camera-preview {
-        padding: 10px;
-    }
-
-    .candling-camera-preview-heading {
-        align-items: flex-start;
-    }
-
-    .candling-camera-preview-frame {
-        aspect-ratio: 4 / 3;
-    }
-
-    .candling-camera-badge {
-        margin-left: 0;
     }
 }

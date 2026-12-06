@@ -74,3 +74,15 @@ class Config:
     CANDLING_CAMERA_PREVIEW_ATTACH_TIMEOUT = int(
         os.getenv("CANDLING_CAMERA_PREVIEW_ATTACH_TIMEOUT", "15")
     )
+
+    CANDLING_CAMERA_CONTROL_TIMEOUT = int(
+        os.getenv("CANDLING_CAMERA_CONTROL_TIMEOUT", "10")
+    )
+
+    # Apply the UGREEN webcam driver's reported defaults whenever the
+    # SmartHatchML application starts. Set to 0 to disable this behavior.
+    CANDLING_CAMERA_APPLY_DEFAULTS_ON_STARTUP = os.getenv(
+        "CANDLING_CAMERA_APPLY_DEFAULTS_ON_STARTUP",
+        "1"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
