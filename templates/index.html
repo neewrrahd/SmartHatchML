@@ -149,13 +149,14 @@
                 class="page-section"
                 data-page-panel="environment"
                 data-poll-interval="{{ config.ENVIRONMENT_POLL_INTERVAL_MS }}"
+                data-history-refresh-interval="{{ config.ENVIRONMENT_HISTORY_REFRESH_INTERVAL_MS }}"
                 hidden
             >
                 <div class="page-intro">
                     <div>
                         <p class="eyebrow">INCUBATION CONDITIONS</p>
                         <h2>Environment Monitoring</h2>
-                        <p>Monitor actual temperature and relative humidity readings from the environment sensor.</p>
+                        <p>Live temperature and relative humidity update automatically while this page is open. Historical readings are saved every 30 seconds.</p>
                     </div>
                     <span class="capacity-chip">ENVIRONMENT SENSOR</span>
                 </div>
@@ -292,7 +293,7 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=3"></script>
-<script src="{{ url_for('static', filename='js/environment.js') }}?v=1"></script>
+<script src="{{ url_for('static', filename='js/environment.js') }}?v=2"></script>
 <script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling-camera.js') }}?v=5"></script>
 </body>

@@ -40,16 +40,23 @@
     min-width: 0;
 }
 
+/* CHART CONTAINER - FIXED LAYOUT */
+
 .environment-chart {
     min-height: 190px;
     display: flex;
-    align-items: center;
-    justify-content: center;
+    flex-direction: column;
+    align-items: stretch;
+    justify-content: flex-start;
+    gap: 8px;
     padding: 10px 0 0;
 }
 
+/* GRAPH */
+
 .environment-chart svg {
     display: block;
+    flex: 0 0 auto;
     width: 100%;
     height: auto;
     overflow: visible;
@@ -101,13 +108,18 @@
     padding: 28px 12px;
 }
 
+/* TIMESTAMP LABELS - BELOW THE GRAPH */
+
 .environment-chart-axis {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
+    width: 100%;
+    box-sizing: border-box;
     color: var(--text-secondary, #6b7280);
     font-size: 10px;
-    margin-top: 5px;
+    margin-top: 0;
 }
 
 .environment-history-panel {
@@ -171,5 +183,9 @@
 
     .environment-actions .button {
         width: 100%;
+    }
+
+    .environment-chart-axis {
+        font-size: 9px;
     }
 }

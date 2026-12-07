@@ -19,11 +19,18 @@ document.addEventListener("DOMContentLoaded", () => {
     const humidityChart = $("environment-humidity-chart");
 
     const pollInterval = Math.max(
-        15000,
-        Number(panel.dataset.pollInterval) || 60000
+        1000,
+        Number(panel.dataset.pollInterval) || 2000
+    );
+
+    const historyRefreshInterval = Math.max(
+        10000,
+        Number(panel.dataset.historyRefreshInterval) || 30000
     );
 
     let requestInProgress = false;
+    let historyLoaded = false;
+    let hasDisplayedReading = false;
 
     function setStatus(label, state = "pending") {
         if (!statusBadge) return;
@@ -65,7 +72,12 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function updateCurrentValues(reading) {
-        const recordedAt = formatTimestamp(reading.recorded_at);
+        const recordedAt = formatTimestamp(
+            reading.sampled_at || reading.recorded_at
+        );
+        const timestampLabel = reading.persisted
+            ? "Recorded"
+            : "Updated";
 
         if (temperatureValue) {
             temperatureValue.textContent =
@@ -78,11 +90,11 @@ document.addEventListener("DOMContentLoaded", () => {
         }
 
         if (temperatureTime) {
-            temperatureTime.textContent = `Recorded ${recordedAt}`;
+            temperatureTime.textContent = `${timestampLabel} ${recordedAt}`;
         }
 
         if (humidityTime) {
-            humidityTime.textContent = `Recorded ${recordedAt}`;
+            humidityTime.textContent = `${timestampLabel} ${recordedAt}`;
         }
     }
 
@@ -283,6 +295,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
 
             renderHistory(data.readings || []);
+            historyLoaded = true;
 
         } catch (error) {
             console.error("Environment history error:", error);
@@ -290,25 +303,28 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    async function sampleEnvironment() {
+    async function sampleEnvironment(force = false) {
         if (requestInProgress || panel.hidden) return;
 
         requestInProgress = true;
 
-        if (refreshButton) {
+        if (refreshButton && force) {
             refreshButton.disabled = true;
             refreshButton.textContent = "Reading Sensor...";
         }
 
-        setStatus("Reading Sensor", "pending");
-        showFeedback("Requesting a measurement from the physical sensor...");
+        if (!hasDisplayedReading) {
+            setStatus("Connecting...", "pending");
+        }
 
         try {
-            const response = await fetch("/api/environment/sample", {
+            const response = await fetch("/api/environment/live", {
                 method: "POST",
                 headers: {
-                    "Accept": "application/json"
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
                 },
+                body: JSON.stringify({ force }),
                 cache: "no-store"
             });
 
@@ -319,22 +335,37 @@ document.addEventListener("DOMContentLoaded", () => {
                     data.message || "Unable to read the environment sensor."
                 );
                 error.sensorStatus = data.sensor_status;
+                error.lastReading = data.last_reading;
                 throw error;
             }
 
             updateCurrentValues(data.reading);
+            hasDisplayedReading = true;
             setStatus("Connected", "success");
-            showFeedback(
-                "A real sensor measurement was recorded successfully.",
-                "success"
-            );
 
-            await loadHistory();
+            if (data.persisted) {
+                showFeedback(
+                    "A new sensor measurement was saved to history.",
+                    "success"
+                );
+                await loadHistory();
+            } else if (!historyLoaded) {
+                showFeedback(
+                    "Live monitoring is active. Historical readings are saved every 30 seconds.",
+                    "success"
+                );
+                await loadHistory();
+            } else if (force) {
+                showFeedback("Live sensor reading refreshed.", "success");
+            }
 
         } catch (error) {
             console.error("Environment sensor error:", error);
 
-            clearCurrentValues("No live reading available");
+            if (error.lastReading && !hasDisplayedReading) {
+                updateCurrentValues(error.lastReading);
+                hasDisplayedReading = true;
+            }
 
             if (error.sensorStatus === "error") {
                 setStatus("Sensor Error", "error");
@@ -347,12 +378,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 "error"
             );
 
-            await loadHistory();
-
         } finally {
             requestInProgress = false;
 
-            if (refreshButton) {
+            if (refreshButton && force) {
                 refreshButton.disabled = false;
                 refreshButton.textContent = "Refresh Readings";
             }
@@ -363,15 +392,24 @@ document.addEventListener("DOMContentLoaded", () => {
         '[data-page-link="environment"], [data-page-target="environment"]'
     ).forEach(button => {
         button.addEventListener("click", () => {
-            window.setTimeout(sampleEnvironment, 0);
+            window.setTimeout(() => {
+                sampleEnvironment();
+                loadHistory();
+            }, 0);
         });
     });
 
-    refreshButton?.addEventListener("click", sampleEnvironment);
+    refreshButton?.addEventListener("click", () => sampleEnvironment(true));
 
     window.setInterval(() => {
         if (!panel.hidden) {
             sampleEnvironment();
         }
     }, pollInterval);
+
+    window.setInterval(() => {
+        if (!panel.hidden) {
+            loadHistory();
+        }
+    }, historyRefreshInterval);
 });

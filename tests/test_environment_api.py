@@ -190,3 +190,99 @@ def test_invalid_environment_measurement_is_rejected(app):
                 "temperature_c": 37,
                 "humidity_percent": 120,
             })
+
+
+
+def test_live_endpoint_returns_measurement_and_persists_first_sample(
+    client,
+    app,
+    monkeypatch
+):
+    import app.routes.environment as environment_routes
+
+    monkeypatch.setattr(
+        environment_routes,
+        "SHT45Sensor",
+        FakeSensor
+    )
+
+    response = client.post("/api/environment/live", json={})
+
+    assert response.status_code == 200
+    data = response.get_json()
+    assert data["success"] is True
+    assert data["sensor_status"] == "connected"
+    assert data["persisted"] is True
+    assert data["reading"]["sampled"] is True
+    assert data["reading"]["temperature_c"] == 37.25
+    assert data["reading"]["humidity_percent"] == 55.5
+
+    history = client.get("/api/environment/history?limit=10").get_json()
+    assert history["count"] == 1
+
+
+def test_live_endpoint_reuses_recent_sample(
+    client,
+    app,
+    monkeypatch
+):
+    import app.routes.environment as environment_routes
+
+    class CountingFakeSensor(FakeSensor):
+        calls = 0
+
+        def read_measurement(self):
+            type(self).calls += 1
+            return super().read_measurement()
+
+    monkeypatch.setattr(
+        environment_routes,
+        "SHT45Sensor",
+        CountingFakeSensor
+    )
+
+    first = client.post("/api/environment/live", json={})
+    second = client.post("/api/environment/live", json={})
+
+    assert first.status_code == 200
+    assert second.status_code == 200
+    assert first.get_json()["reading"]["sampled"] is True
+    assert second.get_json()["reading"]["sampled"] is False
+    assert CountingFakeSensor.calls == 1
+
+
+def test_live_endpoint_reports_disconnected_sensor(
+    client,
+    monkeypatch
+):
+    import app.routes.environment as environment_routes
+
+    class MissingSensor:
+        def __init__(self, **kwargs):
+            pass
+
+        def read_measurement(self):
+            raise SHT45UnavailableError("Sensor is not connected.")
+
+    monkeypatch.setattr(
+        environment_routes,
+        "SHT45Sensor",
+        MissingSensor
+    )
+
+    response = client.post("/api/environment/live", json={})
+
+    assert response.status_code == 503
+    data = response.get_json()
+    assert data["success"] is False
+    assert data["sensor_status"] == "not_connected"
+
+
+def test_live_endpoint_rejects_non_boolean_force(client):
+    response = client.post(
+        "/api/environment/live",
+        json={"force": "yes"}
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False

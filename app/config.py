@@ -113,6 +113,32 @@ class Config:
         os.getenv("ENVIRONMENT_HISTORY_MAX_LIMIT", "500")
     )
 
+    # Dashboard polling is near-real-time while the Environment page is open.
     ENVIRONMENT_POLL_INTERVAL_MS = int(
-        os.getenv("ENVIRONMENT_POLL_INTERVAL_MS", "60000")
+        os.getenv("ENVIRONMENT_POLL_INTERVAL_MS", "2000")
+    )
+
+    # Reuse a recent sample when multiple browser requests arrive together.
+    ENVIRONMENT_SAMPLE_CACHE_SECONDS = float(
+        os.getenv("ENVIRONMENT_SAMPLE_CACHE_SECONDS", "0.75")
+    )
+
+    # Persist historical records less frequently than live sensor sampling.
+    ENVIRONMENT_DATABASE_RECORD_INTERVAL_SECONDS = float(
+        os.getenv("ENVIRONMENT_DATABASE_RECORD_INTERVAL_SECONDS", "30")
+    )
+
+    ENVIRONMENT_HISTORY_REFRESH_INTERVAL_MS = int(
+        os.getenv("ENVIRONMENT_HISTORY_REFRESH_INTERVAL_MS", "30000")
+    )
+
+    # SHT45 CONNECTION MONITORING
+
+    SHT45_CHECK_ON_STARTUP = os.getenv(
+        "SHT45_CHECK_ON_STARTUP",
+        "1"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    SHT45_STATUS_CHECK_INTERVAL_SECONDS = float(
+        os.getenv("SHT45_STATUS_CHECK_INTERVAL_SECONDS", "15")
     )

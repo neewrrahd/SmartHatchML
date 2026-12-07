@@ -6,11 +6,14 @@ hardware-independent tests can run when the sensor is not connected.
 """
 
 import time
+from threading import Lock
 
 
 DEFAULT_I2C_ADDRESS = 0x44
 MEASURE_HIGH_PRECISION_COMMAND = 0xFD
 MEASUREMENT_FRAME_LENGTH = 6
+
+_I2C_TRANSACTION_LOCK = Lock()
 
 
 class SHT45Error(Exception):
@@ -131,7 +134,12 @@ class SHT45Sensor:
         return bus_factory, message_factory
 
     def read_measurement(self):
-        """Trigger a high-precision measurement and return validated values."""
+        """Perform a serialized high-precision measurement."""
+        with _I2C_TRANSACTION_LOCK:
+            return self._read_measurement_locked()
+
+    def _read_measurement_locked(self):
+        """Perform the actual command, wait, and read sequence."""
         bus = None
 
         try:

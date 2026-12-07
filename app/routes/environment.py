@@ -23,6 +23,120 @@ environment_bp = Blueprint(
 )
 
 
+def _get_environment_monitor():
+    """Create one monitor per Flask app without touching hardware at startup."""
+    monitor = current_app.extensions.get("environment_monitor")
+
+    if monitor is None:
+        from app.services.environment_monitor import EnvironmentMonitor
+
+        monitor = EnvironmentMonitor(
+            bus_number=current_app.config["SHT45_I2C_BUS"],
+            address=current_app.config["SHT45_I2C_ADDRESS"],
+            measurement_delay=current_app.config[
+                "SHT45_MEASUREMENT_DELAY_SECONDS"
+            ],
+            sample_cache_seconds=current_app.config[
+                "ENVIRONMENT_SAMPLE_CACHE_SECONDS"
+            ],
+            persistence_interval_seconds=current_app.config[
+                "ENVIRONMENT_DATABASE_RECORD_INTERVAL_SECONDS"
+            ],
+            sensor_factory=SHT45Sensor,
+        )
+        current_app.extensions["environment_monitor"] = monitor
+
+    return monitor
+
+
+@environment_bp.route("/live", methods=["POST"])
+def live_environment_reading():
+    """Read the physical sensor for live display with throttled persistence."""
+    payload = request.get_json(silent=True)
+
+    if payload is None:
+        payload = {}
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "success": False,
+            "message": "A JSON object is required.",
+        }), 400
+
+    force = payload.get("force", False)
+
+    if not isinstance(force, bool):
+        return jsonify({
+            "success": False,
+            "message": "force must be a boolean.",
+        }), 400
+
+    monitor = _get_environment_monitor()
+
+    try:
+        reading = monitor.sample(force=force)
+
+        return jsonify({
+            "success": True,
+            "message": (
+                "Environment reading recorded successfully."
+                if reading["persisted"]
+                else "Live environment reading updated."
+            ),
+            "sensor_status": "connected",
+            "persisted": reading["persisted"],
+            "reading": reading,
+        }), 200
+
+    except SHT45UnavailableError as error:
+        db.session.rollback()
+        set_sht45_status("not_connected")
+
+        return jsonify({
+            "success": False,
+            "sensor_status": "not_connected",
+            "message": str(error),
+            "last_reading": monitor.get_cached_reading(),
+        }), 503
+
+    except SHT45Error as error:
+        db.session.rollback()
+        set_sht45_status("error")
+        current_app.logger.warning("SHT45 live reading failed: %s", error)
+
+        return jsonify({
+            "success": False,
+            "sensor_status": "error",
+            "message": str(error),
+            "last_reading": monitor.get_cached_reading(),
+        }), 503
+
+    except ValueError as error:
+        db.session.rollback()
+        set_sht45_status("error")
+
+        return jsonify({
+            "success": False,
+            "sensor_status": "error",
+            "message": str(error),
+            "last_reading": monitor.get_cached_reading(),
+        }), 422
+
+    except Exception:
+        db.session.rollback()
+        set_sht45_status("error")
+        current_app.logger.exception(
+            "Unexpected error during live environment monitoring."
+        )
+
+        return jsonify({
+            "success": False,
+            "sensor_status": "error",
+            "message": "Unable to update the live environment reading.",
+            "last_reading": monitor.get_cached_reading(),
+        }), 500
+
+
 @environment_bp.route("/sample", methods=["POST"])
 def sample_environment():
     """Take one real SHT45 reading and persist it."""
