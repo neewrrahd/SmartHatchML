@@ -1,0 +1,12 @@
+# PlatformIO build files
+.pio/
+
+# VS Code local settings
+.vscode/
+
+# Private Wi-Fi credentials
+include/secrets.h
+
+# OS files
+.DS_Store
+Thumbs.db
