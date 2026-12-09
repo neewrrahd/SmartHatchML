@@ -503,6 +503,12 @@ class ControllerTelemetry(db.Model):
         default="unknown"
     )
 
+    heater_command = db.Column(
+        db.String(10),
+        nullable=True,
+        default="unknown"
+    )
+
     sensor_status = db.Column(
         db.String(20),
         nullable=False,
@@ -529,6 +535,12 @@ class ControllerTelemetry(db.Model):
         CheckConstraint(
             "heater_state IN ('on', 'off', 'unknown')",
             name="check_controller_heater_state"
+        ),
+
+        CheckConstraint(
+            "heater_command IS NULL OR "
+            "heater_command IN ('on', 'off', 'unknown')",
+            name="check_controller_heater_command"
         ),
 
         CheckConstraint(

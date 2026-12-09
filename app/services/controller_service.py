@@ -25,6 +25,12 @@ VALID_HEATER_STATES = {
     "unknown",
 }
 
+VALID_HEATER_COMMANDS = {
+    "on",
+    "off",
+    "unknown",
+}
+
 
 # ==========================================
 # VALIDATION HELPERS
@@ -104,6 +110,17 @@ def validate_controller_payload(payload):
             "heater_state must be on, off, or unknown."
         )
 
+    heater_command = payload.get("heater_command", "unknown")
+
+    if not isinstance(heater_command, str):
+        raise ValueError("heater_command must be a string.")
+
+    heater_command = heater_command.strip().lower()
+
+    if heater_command not in VALID_HEATER_COMMANDS:
+        raise ValueError(
+            "heater_command must be on, off, or unknown."
+        )
     sensor_status = payload.get("sensor_status")
 
     if not isinstance(sensor_status, str):
@@ -179,6 +196,7 @@ def validate_controller_payload(payload):
         "temperature_c": temperature,
         "humidity_percent": humidity,
         "heater_state": heater_state,
+        "heater_command": heater_command,
         "sensor_status": sensor_status,
         "wifi_rssi_dbm": wifi_rssi,
         "uptime_ms": uptime,
@@ -237,6 +255,7 @@ def serialize_controller_telemetry(telemetry):
         ),
 
         "heater_state": telemetry.heater_state,
+        "heater_command": telemetry.heater_command,
         "sensor_status": telemetry.sensor_status,
         "wifi_rssi_dbm": telemetry.wifi_rssi_dbm,
         "uptime_ms": telemetry.uptime_ms,

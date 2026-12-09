@@ -61,6 +61,7 @@ def valid_payload():
         "humidity_percent": 60.0,
 
         "heater_state": "on",
+        "heater_command": "on",
 
         "sensor_status": "ok",
 
@@ -96,6 +97,7 @@ def test_valid_telemetry_is_saved(client, app):
     assert data["telemetry"]["humidity_percent"] == 60.0
 
     assert data["telemetry"]["heater_state"] == "on"
+    assert data["telemetry"]["heater_command"] == "on"
 
     with app.app_context():
 
@@ -198,6 +200,62 @@ def test_unknown_heater_state_is_accepted(client):
         == "unknown"
     )
 
+
+@pytest.mark.parametrize(
+    "command",
+    ["on", "off", "unknown"]
+)
+def test_heater_command_is_saved(client, command):
+
+    payload = valid_payload()
+    payload["heater_command"] = command
+    payload["heater_state"] = "unknown"
+
+    response = client.post(
+        "/api/controller/telemetry",
+        json=payload,
+        headers=auth_headers()
+    )
+
+    assert response.status_code == 201
+
+    data = response.get_json()
+    assert data["telemetry"]["heater_command"] == command
+    assert data["telemetry"]["heater_state"] == "unknown"
+
+
+def test_legacy_payload_without_heater_command_defaults_to_unknown(client):
+
+    payload = valid_payload()
+    payload.pop("heater_command")
+
+    response = client.post(
+        "/api/controller/telemetry",
+        json=payload,
+        headers=auth_headers()
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["telemetry"]["heater_command"] == "unknown"
+
+
+@pytest.mark.parametrize(
+    "command",
+    ["invalid", "", None, 1, True, []]
+)
+def test_invalid_heater_command_is_rejected(client, command):
+
+    payload = valid_payload()
+    payload["heater_command"] = command
+
+    response = client.post(
+        "/api/controller/telemetry",
+        json=payload,
+        headers=auth_headers()
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False
 
 def test_sensor_error_accepts_unknown_heater_state(client):
 
@@ -332,6 +390,7 @@ def test_latest_returns_saved_telemetry(client):
     assert data["telemetry"]["temperature_c"] == 37.6
 
     assert data["telemetry"]["heater_state"] == "on"
+    assert data["telemetry"]["heater_command"] == "on"
 
 
 def test_controller_history_returns_records_in_chronological_order(

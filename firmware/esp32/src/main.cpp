@@ -5,6 +5,7 @@
 #include <HTTPClient.h>
 #include <Adafruit_SHT4x.h>
 #include <math.h>
+#include "heater_controller.h"
 
 #include "secrets.h"
 
@@ -26,16 +27,61 @@
 
 // ==========================================================
 // SMARTHATCHML ESP32 CONTROLLER
-// FIRMWARE VERSION 0.3.0
-// SHT45 + WIFI + HTTP TELEMETRY
+// FIRMWARE VERSION 0.4.0-dev
+// SHT45 + WIFI + HTTP TELEMETRY + HEATER SIMULATION
 // ==========================================================
 
 // FIRMWARE INFORMATION
 
-const char* FIRMWARE_VERSION = "0.3.0";
+const char* FIRMWARE_VERSION = "0.4.0-dev";
 const char* DEVICE_ID = "SMARTHATCH_ESP32_001";
 
-const char* HEATER_STATE = "unknown";
+// ==========================================================
+// HEATER CONTROL CONFIGURATION
+// ==========================================================
+
+// Simulation is deliberately locked ON for this development build.
+// No relay GPIO is configured or written by this firmware.
+const bool HEATER_SIMULATION_MODE = true;
+
+// Initial operating mode requested for development.
+const bool HEATER_AUTOMATIC_MODE = true;
+
+// Temporary simulation setpoint only.
+// This is NOT the final validated incubation temperature.
+// Change this value only for software simulation/testing.
+const float HEATER_TARGET_TEMPERATURE_C = 37.50f;
+
+// Total hysteresis width: 0.50 C.
+// The control band is split evenly around the target:
+// ON at/below target - 0.25 C; OFF at/above target + 0.25 C.
+const float HEATER_HYSTERESIS_C = 0.50f;
+
+// A valid SHT45 sample must be refreshed within three sensor intervals.
+const unsigned long SENSOR_STALE_TIMEOUT_MS = 6000UL;
+
+// Independent maximum safe temperature has not yet been approved.
+// Zero deliberately disables this additional cutoff in simulation.
+// A validated limit MUST be configured before physical relay operation.
+const float HEATER_MAX_SAFE_TEMPERATURE_C = 38.0f;
+
+// Physical heater feedback remains unknown until relay feedback hardware
+// is installed and verified. Do not report the simulated command as actual.
+const char* const HEATER_STATE = "unknown";
+// HEATER CONTROLLER MODULE CONFIGURATION
+const SmartHatch::HeaterConfig HEATER_CONFIG = {
+    HEATER_TARGET_TEMPERATURE_C,
+    HEATER_HYSTERESIS_C,
+    HEATER_MAX_SAFE_TEMPERATURE_C,
+    HEATER_SIMULATION_MODE,
+    HEATER_AUTOMATIC_MODE
+};
+
+// Simulation-only controller state.
+bool simulatedHeaterCommandOn = false;
+const char* heaterControlStatus = "initializing";
+unsigned long lastSuccessfulSampleMillis = 0;
+unsigned long lastHeaterStatusLog = 0;
 
 // HARDWARE CONFIGURATION
 
@@ -50,6 +96,8 @@ const unsigned long TELEMETRY_INTERVAL_MS = 5000;
 const unsigned long WIFI_RETRY_INTERVAL_MS = 10000;
 const unsigned long SENSOR_RETRY_INTERVAL_MS = 5000;
 const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
+
+const unsigned long HEATER_STATUS_LOG_INTERVAL_MS = 10000UL;
 
 const uint16_t HTTP_TIMEOUT_MS = 4000;
 
@@ -233,6 +281,7 @@ bool initializeSHT45() {
         sensorStatus = "not_connected";
 
         lastSampleValid = false;
+        lastSuccessfulSampleMillis = 0;
 
         Serial.println("ERROR: SHT45 not detected.");
 
@@ -249,7 +298,11 @@ bool initializeSHT45() {
         SHT4X_NO_HEATER
     );
 
+    // Initialization alone is not a valid measurement.
+    // Wait for a fresh successful sample before allowing a heat request.
     sensorStatus = "error";
+    lastSampleValid = false;
+    lastSuccessfulSampleMillis = 0;
 
     Serial.println("SHT45 successfully initialized.");
 
@@ -286,6 +339,7 @@ bool readSHT45() {
         sensorStatus = "error";
 
         lastSampleValid = false;
+        lastSuccessfulSampleMillis = 0;
 
         sht45Ready = false;
 
@@ -312,6 +366,7 @@ bool readSHT45() {
         sensorStatus = "error";
 
         lastSampleValid = false;
+        lastSuccessfulSampleMillis = 0;
 
         return false;
     }
@@ -321,6 +376,7 @@ bool readSHT45() {
     lastHumidity = humidity;
 
     lastSampleValid = true;
+    lastSuccessfulSampleMillis = millis();
 
     sensorStatus = "ok";
 
@@ -366,6 +422,149 @@ bool readSHT45() {
     Serial.println("================================");
 
     return true;
+}
+
+
+// ==========================================================
+// HEATER CONTROL - SIMULATION ONLY
+// ==========================================================
+
+float getHeaterLowerThresholdC() {
+    return SmartHatch::getLowerThreshold(HEATER_CONFIG);
+}
+
+float getHeaterUpperThresholdC() {
+    return SmartHatch::getUpperThreshold(HEATER_CONFIG);
+}
+
+
+bool hasFreshValidSensorReading(unsigned long currentMillis) {
+
+    return (
+        sht45Ready &&
+        lastSampleValid &&
+        strcmp(sensorStatus, "ok") == 0 &&
+        lastSuccessfulSampleMillis != 0 &&
+        currentMillis - lastSuccessfulSampleMillis <=
+            SENSOR_STALE_TIMEOUT_MS
+    );
+}
+
+
+void printHeaterSimulationStatus(unsigned long currentMillis) {
+
+    if (
+        currentMillis - lastHeaterStatusLog <
+        HEATER_STATUS_LOG_INTERVAL_MS
+    ) {
+        return;
+    }
+
+    lastHeaterStatusLog = currentMillis;
+
+    Serial.println();
+    Serial.println("================================");
+    Serial.println("HEATER CONTROL - SIMULATION");
+
+    Serial.println(
+        HEATER_AUTOMATIC_MODE
+        ? "Operating Mode: AUTOMATIC"
+        : "Operating Mode: DISABLED"
+    );
+
+    Serial.print("Control Status: ");
+    Serial.println(heaterControlStatus);
+
+    Serial.print("Target Temperature: ");
+    Serial.print(HEATER_TARGET_TEMPERATURE_C, 2);
+    Serial.println(" C (temporary test value)");
+
+    Serial.print("Hysteresis: ");
+    Serial.print(HEATER_HYSTERESIS_C, 2);
+    Serial.println(" C (total band)");
+
+    Serial.print("Heating ON threshold: ");
+    Serial.print(getHeaterLowerThresholdC(), 2);
+    Serial.println(" C or lower");
+
+    Serial.print("Heating OFF threshold: ");
+    Serial.print(getHeaterUpperThresholdC(), 2);
+    Serial.println(" C or higher");
+
+    if (lastSampleValid && strcmp(sensorStatus, "ok") == 0) {
+        Serial.print("Current Temperature: ");
+        Serial.print(lastTemperature, 2);
+        Serial.println(" C");
+    } else {
+        Serial.println("Current Temperature: INVALID / UNAVAILABLE");
+    }
+
+    Serial.print("Simulated Heater Request: ");
+    Serial.println(
+        simulatedHeaterCommandOn
+        ? "ON"
+        : "OFF"
+    );
+
+    Serial.println("Physical Relay Output: DISABLED");
+    Serial.println("Actual Heater Feedback: UNKNOWN");
+
+    if (HEATER_MAX_SAFE_TEMPERATURE_C <= 0.0f) {
+        Serial.println(
+            "WARNING: Maximum safe temperature cutoff is not configured."
+        );
+    }
+
+    Serial.println("================================");
+}
+
+
+void updateHeaterController(unsigned long currentMillis) {
+
+    SmartHatch::HeaterInput input = {
+        lastTemperature,
+        hasFreshValidSensorReading(currentMillis),
+        simulatedHeaterCommandOn
+    };
+
+    SmartHatch::HeaterResult result =
+        SmartHatch::evaluateHeater(
+            HEATER_CONFIG,
+            input
+        );
+
+    bool commandChanged =
+        result.commandOn != simulatedHeaterCommandOn;
+
+    const char* nextStatus =
+        SmartHatch::getStatusName(result.status);
+
+    bool statusChanged =
+        strcmp(nextStatus, heaterControlStatus) != 0;
+
+    simulatedHeaterCommandOn = result.commandOn;
+    heaterControlStatus = nextStatus;
+
+    if (commandChanged || statusChanged) {
+
+        Serial.println();
+        Serial.println("========== HEATER CONTROL UPDATE ==========");
+
+        Serial.print("Control Status: ");
+        Serial.println(heaterControlStatus);
+
+        Serial.print("Simulated Heater Request: ");
+
+        Serial.println(
+            simulatedHeaterCommandOn ? "ON" : "OFF"
+        );
+
+        Serial.println("Physical Relay: DISABLED");
+
+        Serial.println("===========================================");
+    }
+
+    printHeaterSimulationStatus(currentMillis);
 }
 
 
@@ -417,6 +616,12 @@ String createTelemetryPayload() {
 
     payload += ",";
 
+    // The API field represents actual physical heater feedback.
+    // Keep it "unknown" during simulation; never report the simulated
+    // command as if a real relay or heater had switched.
+    payload += "\"heater_command\":\"";
+    payload += simulatedHeaterCommandOn ? "on" : "off";
+    payload += "\",";
     payload += "\"heater_state\":\"";
     payload += HEATER_STATE;
     payload += "\",";
@@ -585,9 +790,33 @@ void setup() {
 
     Serial.println("Mode: DEVELOPMENT");
 
-    Serial.println("Functions: SHT45 + WIFI + HTTP");
+    Serial.println("Functions: SHT45 + WIFI + HTTP + HEATER SIMULATION");
 
-    Serial.println("Heater Feedback: UNKNOWN");
+    Serial.println("Heater Mode: AUTOMATIC");
+    Serial.println("Heater Simulation: ENABLED");
+    Serial.println("Physical Relay Output: DISABLED");
+    Serial.println("Actual Heater Feedback: UNKNOWN");
+
+    Serial.print("Temporary Simulation Target: ");
+    Serial.print(HEATER_TARGET_TEMPERATURE_C, 2);
+    Serial.println(" C");
+
+    Serial.print("Simulation Hysteresis: ");
+    Serial.print(HEATER_HYSTERESIS_C, 2);
+    Serial.println(" C total band");
+
+    Serial.print("Maximum Temperature Cutoff: ");
+    Serial.print(HEATER_MAX_SAFE_TEMPERATURE_C, 2);
+    Serial.println(" C (provisional development limit)");
+
+    if (HEATER_MAX_SAFE_TEMPERATURE_C <= 0.0f) {
+        Serial.println(
+            "WARNING: Maximum safe temperature cutoff is NOT configured."
+        );
+        Serial.println(
+            "Physical relay operation is prohibited until safety limits are validated."
+        );
+    }
 
     Serial.println("================================");
 
@@ -654,6 +883,10 @@ void loop() {
         readSHT45();
     }
 
+    // Update local heater logic independently of Wi-Fi availability.
+    // This build only calculates a simulated request; it never drives GPIO.
+    updateHeaterController(millis());
+
     // Periodic HTTP telemetry.
 
     if (
@@ -664,6 +897,10 @@ void loop() {
         lastTelemetryAttempt = currentMillis;
 
         sendTelemetry();
+
+        // Re-check sensor freshness after the potentially blocking
+        // HTTP request. The heater simulation remains local to the ESP32.
+        updateHeaterController(millis());
     }
 
     delay(10);
