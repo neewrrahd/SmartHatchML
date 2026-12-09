@@ -15,6 +15,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const wifiTime = $("environment-wifi-time");
     const heaterValue = $("environment-heater-state");
     const heaterTime = $("environment-heater-time");
+    const heaterCommandValue = $("environment-heater-command");
+    const heaterCommandTime = $("environment-heater-command-time");
     const deviceValue = $("environment-device-id");
     const firmwareValue = $("environment-firmware-version");
     const lastSeenValue = $("environment-last-seen");
@@ -82,6 +84,17 @@ document.addEventListener("DOMContentLoaded", () => {
         return "Unknown";
     }
 
+    function formatHeaterCommand(value) {
+        if (value === "on") return "ON";
+        if (value === "off") return "OFF";
+
+        if (value === null || value === undefined) {
+            return "Not Recorded";
+        }
+
+        return "Unknown";
+    }
+
     function updateCurrentValues(telemetry, status) {
         const receivedAt = telemetry.received_at || status.last_seen_at;
         const timestampLabel = formatTimestamp(receivedAt);
@@ -129,6 +142,22 @@ document.addEventListener("DOMContentLoaded", () => {
                 : `Last reported ${timestampLabel}`;
         }
 
+        if (heaterCommandValue) {
+            heaterCommandValue.textContent =
+                formatHeaterCommand(telemetry.heater_command);
+        }
+
+        if (heaterCommandTime) {
+            const command = telemetry.heater_command;
+
+            heaterCommandTime.textContent =
+                command === "on" || command === "off"
+                    ? `Controller request · ${timestampLabel}`
+                    : command === null || command === undefined
+                        ? "Not recorded in this reading"
+                        : "Command status unavailable";
+        }
+
         if (deviceValue) {
             deviceValue.textContent = telemetry.device_id || "—";
         }
@@ -157,6 +186,7 @@ document.addEventListener("DOMContentLoaded", () => {
         if (humidityTime) humidityTime.textContent = message;
         if (wifiTime) wifiTime.textContent = message;
         if (heaterTime) heaterTime.textContent = message;
+        if (heaterCommandTime) heaterCommandTime.textContent = message;
         if (deviceValue) deviceValue.textContent = "—";
         if (firmwareValue) firmwareValue.textContent = "—";
         if (lastSeenValue) {
@@ -381,7 +411,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
 
-            cell.colSpan = 6;
+            cell.colSpan = 7;
             cell.className = "environment-history-empty";
             cell.textContent = "No controller telemetry has been recorded.";
 
@@ -402,6 +432,7 @@ document.addEventListener("DOMContentLoaded", () => {
             appendCell(row, humidity === "—" ? humidity : `${humidity} %`);
 
             appendCell(row, formatHeaterState(reading.heater_state));
+            appendCell(row, formatHeaterCommand(reading.heater_command));
 
             const rssi = reading.wifi_rssi_dbm;
             appendCell(

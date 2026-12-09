@@ -198,6 +198,13 @@
                             <strong id="environment-heater-state">Unknown</strong>
                             <small id="environment-heater-time">Feedback not yet verified</small>
                         </article>
+
+                        <article class="environment-metric">
+                            <span class="metric-symbol">CMD</span>
+                            <span class="metric-label">Heater Command</span>
+                            <strong id="environment-heater-command">Not Recorded</strong>
+                            <small id="environment-heater-command-time">Software heating request</small>
+                        </article>
                     </div>
 
                     <div class="environment-device-meta">
@@ -272,13 +279,14 @@
                                     <th>Temperature</th>
                                     <th>Humidity</th>
                                     <th>Heater Feedback</th>
+                                    <th>Heater Command</th>
                                     <th>Wi-Fi</th>
                                     <th>Sensor Status</th>
                                 </tr>
                             </thead>
                             <tbody id="environment-history-body">
                                 <tr>
-                                    <td colspan="6" class="environment-history-empty">
+                                    <td colspan="7" class="environment-history-empty">
                                         No controller telemetry has been recorded.
                                     </td>
                                 </tr>
