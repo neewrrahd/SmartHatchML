@@ -7,7 +7,7 @@ A Raspberry Pi 5-based smart chicken egg incubator with machine-learning-assiste
 - Chicken eggs only, without breed restrictions.
 - Fixed incubation capacity of 30 chicken eggs per tray.
 - Temperature and humidity monitoring.
-- Independent temperature regulation through XH-W3001.
+- ESP32-based heater control (relay integration pending).
 - Candling image upload through the local dashboard.
 - YOLOv8n-based egg detection.
 - MobileNetV2-based candling image classification.
@@ -72,7 +72,7 @@ The existing inference pipeline is reused by the Flask backend. Candling session
 
 - Raspberry Pi 5
 - SHT45 temperature and humidity sensor
-- XH-W3001 temperature controller
+- ESP32 heater-control interface (relay integration pending)
 - Camera
 - 12V SMD 2835 LED strip
 - 3.3V-compatible MOSFET switching module

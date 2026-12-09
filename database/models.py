@@ -116,6 +116,9 @@ class Egg(db.Model):
     )
 
 
+# Legacy Raspberry Pi SHT45 historical records.
+# Retained to preserve existing SQLite data.
+# New environmental readings are stored in ControllerTelemetry.
 class EnvironmentReading(db.Model):
     __tablename__ = "environment_readings"
 
