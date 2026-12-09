@@ -456,3 +456,116 @@ class CandlingReview(db.Model):
             name="check_reviewed_classification"
         ),
     )
+
+
+# ==========================================
+# ESP32 CONTROLLER TELEMETRY
+# ==========================================
+
+class ControllerTelemetry(db.Model):
+
+    __tablename__ = "controller_telemetry"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    device_id = db.Column(
+        db.String(64),
+        nullable=False,
+        index=True
+    )
+
+    received_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+        index=True
+    )
+
+    temperature_c = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    humidity_percent = db.Column(
+        db.Float,
+        nullable=True
+    )
+
+    heater_state = db.Column(
+        db.String(10),
+        nullable=False,
+        default="off"
+    )
+
+    sensor_status = db.Column(
+        db.String(20),
+        nullable=False,
+        default="not_connected"
+    )
+
+    wifi_rssi_dbm = db.Column(
+        db.Integer,
+        nullable=True
+    )
+
+    uptime_ms = db.Column(
+        db.BigInteger,
+        nullable=True
+    )
+
+    firmware_version = db.Column(
+        db.String(32),
+        nullable=True
+    )
+
+    __table_args__ = (
+
+        CheckConstraint(
+            "heater_state IN ('on', 'off')",
+            name="check_controller_heater_state"
+        ),
+
+        CheckConstraint(
+            "sensor_status IN ('ok', 'error', 'not_connected')",
+            name="check_controller_sensor_status"
+        ),
+
+        CheckConstraint(
+            "temperature_c IS NULL OR "
+            "temperature_c BETWEEN -40 AND 125",
+            name="check_controller_temperature"
+        ),
+
+        CheckConstraint(
+            "humidity_percent IS NULL OR "
+            "humidity_percent BETWEEN 0 AND 100",
+            name="check_controller_humidity"
+        ),
+
+        CheckConstraint(
+            "wifi_rssi_dbm IS NULL OR "
+            "wifi_rssi_dbm BETWEEN -127 AND 0",
+            name="check_controller_wifi_rssi"
+        ),
+
+        CheckConstraint(
+            "uptime_ms IS NULL OR uptime_ms >= 0",
+            name="check_controller_uptime"
+        ),
+
+        CheckConstraint(
+            "sensor_status != 'ok' OR "
+            "(temperature_c IS NOT NULL AND "
+            "humidity_percent IS NOT NULL)",
+            name="check_controller_valid_measurement"
+        ),
+
+        CheckConstraint(
+            "sensor_status = 'ok' OR heater_state = 'off'",
+            name="check_controller_heater_safety"
+        ),
+
+    )

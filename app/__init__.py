@@ -40,6 +40,7 @@ def create_app(config_class=Config):
     from app.routes.candling import candling_bp
     from app.routes.camera import camera_bp
     from app.routes.environment import environment_bp
+    from app.routes.controller import controller_bp
 
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(system_bp)
@@ -47,6 +48,7 @@ def create_app(config_class=Config):
     app.register_blueprint(candling_bp)
     app.register_blueprint(camera_bp)
     app.register_blueprint(environment_bp)
+    app.register_blueprint(controller_bp)
 
     # DATABASE TABLES
 

@@ -1,174 +1,119 @@
 #include <Arduino.h>
+#include <Wire.h>
 #include <WiFi.h>
-#include <WiFiMulti.h>
-#include <HTTPClient.h>
+#include <Adafruit_SHT4x.h>
+#include <math.h>
 
 #include "secrets.h"
 
+// ==========================================================
+// SMARTHATCHML ESP32 CONTROLLER
+// FIRMWARE VERSION 0.2.0
+// WIFI + SHT45 ENVIRONMENT MONITORING
+// ==========================================================
 
-// =====================================================
-// SmartHatch ESP32
-// Dual Wi-Fi + Raspberry Pi API Test
-// =====================================================
+// ==========================================================
+// FIRMWARE INFORMATION
+// ==========================================================
 
+const char* FIRMWARE_VERSION = "0.2.0";
+const char* DEVICE_ID = "SMARTHATCH_ESP32_001";
 
-// =====================
-// Wi-Fi Manager
-// =====================
+// ==========================================================
+// HARDWARE CONFIGURATION
+// ==========================================================
 
-WiFiMulti wifiMulti;
+#define SHT45_SDA 21
+#define SHT45_SCL 22
 
+// ==========================================================
+// TIMING CONFIGURATION
+// ==========================================================
 
-// =====================
-// Simulated Data
-// =====================
+const unsigned long SENSOR_INTERVAL_MS = 2000;
+const unsigned long WIFI_RETRY_INTERVAL_MS = 10000;
+const unsigned long SENSOR_RETRY_INTERVAL_MS = 5000;
+const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 
-float testTemperature = 37.6;
-float testHumidity = 60.0;
+// ==========================================================
+// HARDWARE OBJECTS
+// ==========================================================
 
-String testHeater = "OFF";
-String testFan = "OFF";
+Adafruit_SHT4x sht4;
 
+// ==========================================================
+// SYSTEM VARIABLES
+// ==========================================================
 
-// =====================
-// Timing
-// =====================
+bool sht45Ready = false;
+bool wifiWasConnected = false;
 
-const unsigned long SEND_INTERVAL = 5000;
+unsigned long lastSensorRead = 0;
+unsigned long lastSensorAttempt = 0;
+unsigned long lastWiFiAttempt = 0;
 
-unsigned long lastSend = 0;
+// ==========================================================
+// WIFI INFORMATION
+// ==========================================================
 
-
-// =====================================================
-// Get Raspberry Pi API Address
-// =====================================================
-
-String getServerURL() {
-
-    String currentSSID = WiFi.SSID();
-
-    // ---------------------
-    // Home Wi-Fi
-    // ---------------------
-
-    if (currentSSID == HOME_WIFI_SSID) {
-
-        return
-            "http://" +
-            String(HOME_PI_IP) +
-            ":5000/api/environment";
-    }
-
-
-    // ---------------------
-    // Phone Hotspot
-    // ---------------------
-
-    if (currentSSID == HOTSPOT_WIFI_SSID) {
-
-        // Hotspot Pi IP has not been configured yet
-
-        if (
-            String(HOTSPOT_PI_IP) ==
-            "NOT_SET"
-        ) {
-
-            return "";
-        }
-
-        return
-            "http://" +
-            String(HOTSPOT_PI_IP) +
-            ":5000/api/environment";
-    }
-
-
-    // Unknown network
-
-    return "";
-}
-
-
-// =====================================================
-// Print Connection Information
-// =====================================================
-
-void printConnectionInfo() {
+void printWiFiInformation() {
 
     Serial.println();
-    Serial.println("==============================");
+    Serial.println("================================");
 
-    Serial.println("Wi-Fi connected!");
+    Serial.println("WIFI CONNECTION ESTABLISHED");
 
-    Serial.print("Network: ");
+    Serial.print("SSID: ");
     Serial.println(WiFi.SSID());
 
     Serial.print("ESP32 IP: ");
     Serial.println(WiFi.localIP());
 
+    Serial.print("Gateway: ");
+    Serial.println(WiFi.gatewayIP());
+
     Serial.print("Signal Strength: ");
     Serial.print(WiFi.RSSI());
     Serial.println(" dBm");
 
+    Serial.print("MAC Address: ");
+    Serial.println(WiFi.macAddress());
 
-    String serverURL =
-        getServerURL();
-
-
-    if (serverURL.length() > 0) {
-
-        Serial.print("Raspberry Pi API: ");
-        Serial.println(serverURL);
-
-    } else {
-
-        Serial.println(
-            "Raspberry Pi IP not configured for this network."
-        );
-    }
-
-    Serial.println("==============================");
+    Serial.println("================================");
 }
 
+// ==========================================================
+// WIFI INITIALIZATION
+// ==========================================================
 
-// =====================================================
-// Connect to Saved Wi-Fi Networks
-// =====================================================
-
-void connectWiFi() {
+void initializeWiFi() {
 
     Serial.println();
-    Serial.println(
-        "Looking for saved Wi-Fi networks..."
-    );
+    Serial.println("================================");
 
+    Serial.println("INITIALIZING WIFI");
+
+    Serial.print("Target Network: ");
+    Serial.println(WIFI_SSID);
 
     WiFi.mode(WIFI_STA);
 
+    WiFi.setHostname("smarthatch-esp32");
 
-    // Add Home Wi-Fi
+    WiFi.setAutoReconnect(true);
 
-    wifiMulti.addAP(
-        HOME_WIFI_SSID,
-        HOME_WIFI_PASSWORD
+    WiFi.begin(
+        WIFI_SSID,
+        WIFI_PASSWORD
     );
 
+    Serial.print("Connecting");
 
-    // Add Phone Hotspot
-
-    wifiMulti.addAP(
-        HOTSPOT_WIFI_SSID,
-        HOTSPOT_WIFI_PASSWORD
-    );
-
-
-    Serial.println(
-        "Home Wi-Fi and hotspot loaded."
-    );
-
+    unsigned long startTime = millis();
 
     while (
-        wifiMulti.run() != WL_CONNECTED
+        WiFi.status() != WL_CONNECTED &&
+        millis() - startTime < WIFI_CONNECT_TIMEOUT_MS
     ) {
 
         Serial.print(".");
@@ -176,271 +121,271 @@ void connectWiFi() {
         delay(500);
     }
 
+    Serial.println();
 
-    printConnectionInfo();
+    if (WiFi.status() == WL_CONNECTED) {
+
+        wifiWasConnected = true;
+
+        printWiFiInformation();
+
+    } else {
+
+        wifiWasConnected = false;
+
+        Serial.println("WiFi connection timed out.");
+
+        Serial.println("Sensor monitoring will continue.");
+
+        Serial.println("Automatic WiFi retry enabled.");
+    }
+
+    lastWiFiAttempt = millis();
 }
 
+// ==========================================================
+// WIFI CONNECTION MANAGEMENT
+// ==========================================================
 
-// =====================================================
-// Send Test Data to Raspberry Pi
-// =====================================================
+void maintainWiFiConnection() {
 
-void sendTestData() {
+    if (WiFi.status() == WL_CONNECTED) {
 
-    if (
-        WiFi.status() != WL_CONNECTED
-    ) {
+        if (!wifiWasConnected) {
 
-        Serial.println(
-            "Wi-Fi disconnected."
-        );
+            wifiWasConnected = true;
+
+            Serial.println("WiFi connection restored.");
+
+            printWiFiInformation();
+        }
 
         return;
     }
 
+    if (wifiWasConnected) {
 
-    String serverURL =
-        getServerURL();
-
-
-    // No Raspberry Pi address available
-
-    if (
-        serverURL.length() == 0
-    ) {
+        wifiWasConnected = false;
 
         Serial.println();
-        Serial.println(
-            "Connected to hotspot,"
-        );
+        Serial.println("WARNING: WiFi disconnected.");
 
-        Serial.println(
-            "but HOTSPOT_PI_IP is not configured yet."
-        );
-
-        return;
+        Serial.println("Sensor monitoring continues.");
     }
-
-
-    WiFiClient client;
-    HTTPClient http;
-
 
     if (
-        !http.begin(
-            client,
-            serverURL
-        )
+        millis() - lastWiFiAttempt >=
+        WIFI_RETRY_INTERVAL_MS
     ) {
 
-        Serial.println(
-            "Failed to initialize HTTP connection."
-        );
+        lastWiFiAttempt = millis();
 
-        return;
+        Serial.println("Attempting WiFi reconnection...");
+
+        WiFi.reconnect();
     }
+}
 
+// ==========================================================
+// SHT45 INITIALIZATION
+// ==========================================================
 
-    http.addHeader(
-        "Content-Type",
-        "application/json"
-    );
-
-
-    // =====================
-    // Build JSON
-    // =====================
-
-    String jsonData = "{";
-
-    jsonData +=
-        "\"temperature\":" +
-        String(testTemperature, 1) +
-        ",";
-
-    jsonData +=
-        "\"humidity\":" +
-        String(testHumidity, 1) +
-        ",";
-
-    jsonData +=
-        "\"heater\":\"" +
-        testHeater +
-        "\",";
-
-    jsonData +=
-        "\"fan\":\"" +
-        testFan +
-        "\"";
-
-    jsonData += "}";
-
-
-    // =====================
-    // Send
-    // =====================
+bool initializeSHT45() {
 
     Serial.println();
     Serial.println("==============================");
 
-    Serial.print("Connected Network: ");
-    Serial.println(WiFi.SSID());
+    Serial.println("Initializing SHT45 sensor...");
 
-    Serial.print("Sending to: ");
-    Serial.println(serverURL);
+    if (!sht4.begin(&Wire)) {
 
-    Serial.println(
-        "Sending data to Raspberry Pi:"
-    );
+        Serial.println("ERROR: SHT45 not detected.");
 
-    Serial.println(jsonData);
+        Serial.println("Check I2C connections.");
 
-
-    int responseCode =
-        http.POST(jsonData);
-
-
-    Serial.print(
-        "HTTP Response Code: "
-    );
-
-    Serial.println(
-        responseCode
-    );
-
-
-    // =====================
-    // Read Pi Response
-    // =====================
-
-    if (
-        responseCode > 0
-    ) {
-
-        String response =
-            http.getString();
-
-        Serial.println(
-            "Raspberry Pi Response:"
-        );
-
-        Serial.println(response);
-
-    } else {
-
-        Serial.print(
-            "POST failed: "
-        );
-
-        Serial.println(
-            HTTPClient::errorToString(
-                responseCode
-            )
-        );
+        return false;
     }
 
-
-    Serial.println(
-        "=============================="
+    sht4.setPrecision(
+        SHT4X_HIGH_PRECISION
     );
 
+    sht4.setHeater(
+        SHT4X_NO_HEATER
+    );
 
-    http.end();
+    Serial.println("SHT45 successfully initialized.");
+
+    Serial.println("I2C Address: 0x44");
+
+    Serial.println("Temperature: Enabled");
+
+    Serial.println("Humidity: Enabled");
+
+    Serial.println("==============================");
+
+    return true;
 }
 
+// ==========================================================
+// SHT45 MEASUREMENT
+// ==========================================================
 
-// =====================================================
-// Setup
-// =====================================================
+void readSHT45() {
+
+    sensors_event_t humidityEvent;
+    sensors_event_t temperatureEvent;
+
+    if (
+        !sht4.getEvent(
+            &humidityEvent,
+            &temperatureEvent
+        )
+    ) {
+
+        Serial.println("ERROR: SHT45 measurement failed.");
+
+        return;
+    }
+
+    float temperature = temperatureEvent.temperature;
+
+    float humidity = humidityEvent.relative_humidity;
+
+    if (
+        !isfinite(temperature) ||
+        !isfinite(humidity) ||
+        temperature < -40.0 ||
+        temperature > 125.0 ||
+        humidity < 0.0 ||
+        humidity > 100.0
+    ) {
+
+        Serial.println("ERROR: Invalid SHT45 measurement.");
+
+        return;
+    }
+
+    Serial.println();
+    Serial.println("================================");
+
+    Serial.println("SMARTHATCH ENVIRONMENT DATA");
+
+    Serial.print("Temperature: ");
+    Serial.print(temperature, 2);
+    Serial.println(" C");
+
+    Serial.print("Humidity: ");
+    Serial.print(humidity, 2);
+    Serial.println(" %");
+
+    Serial.println("Sensor Status: OK");
+
+    Serial.print("WiFi Status: ");
+
+    Serial.println(
+        WiFi.status() == WL_CONNECTED
+        ? "CONNECTED"
+        : "DISCONNECTED"
+    );
+
+    if (WiFi.status() == WL_CONNECTED) {
+
+        Serial.print("WiFi RSSI: ");
+        Serial.print(WiFi.RSSI());
+        Serial.println(" dBm");
+    }
+
+    Serial.print("Uptime: ");
+    Serial.print(millis() / 1000);
+    Serial.println(" seconds");
+
+    Serial.println("================================");
+}
+
+// ==========================================================
+// SETUP
+// ==========================================================
 
 void setup() {
 
     Serial.begin(115200);
 
-    delay(1000);
-
+    delay(1500);
 
     Serial.println();
-    Serial.println(
-        "SmartHatch ESP32 Dual Wi-Fi Test"
+
+    Serial.println("================================");
+
+    Serial.println("SMARTHATCHML ESP32 CONTROLLER");
+
+    Serial.print("Firmware Version: ");
+    Serial.println(FIRMWARE_VERSION);
+
+    Serial.print("Device ID: ");
+    Serial.println(DEVICE_ID);
+
+    Serial.println("Mode: DEVELOPMENT");
+
+    Serial.println("Functions: WIFI + SHT45");
+
+    Serial.println("================================");
+
+    // Initialize I2C
+
+    Wire.begin(
+        SHT45_SDA,
+        SHT45_SCL
     );
 
-    Serial.println(
-        "No sensors connected."
-    );
+    // Initialize SHT45
 
-    Serial.println(
-        "Using simulated data."
-    );
+    lastSensorAttempt = millis();
 
+    sht45Ready = initializeSHT45();
 
-    connectWiFi();
+    // Initialize WiFi
+
+    initializeWiFi();
 }
 
-
-// =====================================================
-// Main Loop
-// =====================================================
+// ==========================================================
+// MAIN LOOP
+// ==========================================================
 
 void loop() {
 
-    unsigned long now =
-        millis();
+    unsigned long currentMillis = millis();
 
+    // Maintain WiFi connection
 
-    // =================================================
-    // Maintain Wi-Fi Connection
-    // =================================================
+    maintainWiFiConnection();
 
-    if (
-        wifiMulti.run() != WL_CONNECTED
-    ) {
-
-        Serial.println(
-            "No saved network currently available."
-        );
-
-        delay(1000);
-
-        return;
-    }
-
-
-    // =================================================
-    // Detect Network Changes
-    // =================================================
-
-    static String previousSSID = "";
-
-
-    String currentSSID =
-        WiFi.SSID();
-
+    // Retry sensor initialization if necessary
 
     if (
-        currentSSID != previousSSID
+        !sht45Ready &&
+        currentMillis - lastSensorAttempt >=
+        SENSOR_RETRY_INTERVAL_MS
     ) {
 
-        previousSSID =
-            currentSSID;
+        lastSensorAttempt = currentMillis;
 
-        printConnectionInfo();
+        sht45Ready = initializeSHT45();
     }
 
-
-    // =================================================
-    // Send every 5 seconds
-    // =================================================
+    // Periodic sensor readings
 
     if (
-        now - lastSend >= SEND_INTERVAL
+        sht45Ready &&
+        currentMillis - lastSensorRead >=
+        SENSOR_INTERVAL_MS
     ) {
 
-        lastSend = now;
+        lastSensorRead = currentMillis;
 
-        sendTestData();
+        readSHT45();
     }
 
-
-    delay(100);
+    delay(10);
 }

@@ -142,3 +142,20 @@ class Config:
     SHT45_STATUS_CHECK_INTERVAL_SECONDS = float(
         os.getenv("SHT45_STATUS_CHECK_INTERVAL_SECONDS", "15")
     )
+
+
+    # ======================================
+    # ESP32 CONTROLLER CONFIGURATION
+    # ======================================
+
+    ESP32_API_TOKEN = os.getenv(
+        "ESP32_API_TOKEN",
+        ""
+    )
+
+    CONTROLLER_STALE_SECONDS = int(
+        os.getenv(
+            "CONTROLLER_STALE_SECONDS",
+            "20"
+        )
+    )
