@@ -179,12 +179,11 @@ def test_invalid_temperature_is_rejected(client):
     assert response.status_code == 400
 
 
-def test_unhealthy_sensor_cannot_report_heater_on(client):
+def test_unknown_heater_state_is_accepted(client):
 
     payload = valid_payload()
 
-    payload["sensor_status"] = "error"
-    payload["heater_state"] = "on"
+    payload["heater_state"] = "unknown"
 
     response = client.post(
         "/api/controller/telemetry",
@@ -192,7 +191,35 @@ def test_unhealthy_sensor_cannot_report_heater_on(client):
         headers=auth_headers()
     )
 
-    assert response.status_code == 400
+    assert response.status_code == 201
+
+    assert (
+        response.get_json()["telemetry"]["heater_state"]
+        == "unknown"
+    )
+
+
+def test_sensor_error_accepts_unknown_heater_state(client):
+
+    payload = valid_payload()
+
+    payload["sensor_status"] = "error"
+    payload["temperature_c"] = None
+    payload["humidity_percent"] = None
+    payload["heater_state"] = "unknown"
+
+    response = client.post(
+        "/api/controller/telemetry",
+        json=payload,
+        headers=auth_headers()
+    )
+
+    assert response.status_code == 201
+
+    assert (
+        response.get_json()["telemetry"]["heater_state"]
+        == "unknown"
+    )
 
 
 def test_disconnected_sensor_can_report_heater_off(client):

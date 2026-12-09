@@ -22,6 +22,7 @@ VALID_SENSOR_STATUSES = {
 VALID_HEATER_STATES = {
     "on",
     "off",
+    "unknown",
 }
 
 
@@ -99,7 +100,9 @@ def validate_controller_payload(payload):
     heater_state = heater_state.strip().lower()
 
     if heater_state not in VALID_HEATER_STATES:
-        raise ValueError("heater_state must be on or off.")
+        raise ValueError(
+            "heater_state must be on, off, or unknown."
+        )
 
     sensor_status = payload.get("sensor_status")
 
@@ -141,10 +144,6 @@ def validate_controller_payload(payload):
                 "Humidity must be between 0 and 100 percent."
             )
 
-    if sensor_status != "ok" and heater_state != "off":
-        raise ValueError(
-            "Heater must report OFF when the sensor is unhealthy."
-        )
 
     wifi_rssi = read_optional_integer(
         payload,

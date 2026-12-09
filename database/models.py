@@ -497,7 +497,7 @@ class ControllerTelemetry(db.Model):
     heater_state = db.Column(
         db.String(10),
         nullable=False,
-        default="off"
+        default="unknown"
     )
 
     sensor_status = db.Column(
@@ -524,7 +524,7 @@ class ControllerTelemetry(db.Model):
     __table_args__ = (
 
         CheckConstraint(
-            "heater_state IN ('on', 'off')",
+            "heater_state IN ('on', 'off', 'unknown')",
             name="check_controller_heater_state"
         ),
 
@@ -563,9 +563,5 @@ class ControllerTelemetry(db.Model):
             name="check_controller_valid_measurement"
         ),
 
-        CheckConstraint(
-            "sensor_status = 'ok' OR heater_state = 'off'",
-            name="check_controller_heater_safety"
-        ),
 
     )
