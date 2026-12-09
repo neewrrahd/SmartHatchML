@@ -1,4 +1,4 @@
-/* SmartHatchML environment monitoring dashboard. */
+/* SmartHatchML environment monitoring powered by ESP32 telemetry. */
 document.addEventListener("DOMContentLoaded", () => {
     const panel = document.querySelector('[data-page-panel="environment"]');
 
@@ -11,6 +11,13 @@ document.addEventListener("DOMContentLoaded", () => {
     const humidityValue = $("environment-humidity");
     const temperatureTime = $("environment-temperature-time");
     const humidityTime = $("environment-humidity-time");
+    const wifiValue = $("environment-wifi-rssi");
+    const wifiTime = $("environment-wifi-time");
+    const heaterValue = $("environment-heater-state");
+    const heaterTime = $("environment-heater-time");
+    const deviceValue = $("environment-device-id");
+    const firmwareValue = $("environment-firmware-version");
+    const lastSeenValue = $("environment-last-seen");
     const feedback = $("environment-feedback");
     const refreshButton = $("environment-refresh");
     const historyBody = $("environment-history-body");
@@ -28,9 +35,8 @@ document.addEventListener("DOMContentLoaded", () => {
         Number(panel.dataset.historyRefreshInterval) || 30000
     );
 
-    let requestInProgress = false;
-    let historyLoaded = false;
-    let hasDisplayedReading = false;
+    let statusRequestInProgress = false;
+    let historyRequestInProgress = false;
 
     function setStatus(label, state = "pending") {
         if (!statusBadge) return;
@@ -63,39 +69,151 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
-    function clearCurrentValues(message) {
-        if (temperatureValue) temperatureValue.textContent = "—";
-        if (humidityValue) humidityValue.textContent = "—";
-
-        if (temperatureTime) temperatureTime.textContent = message;
-        if (humidityTime) humidityTime.textContent = message;
+    function formatNumber(value, decimals = 2) {
+        const number = Number(value);
+        return value !== null && value !== undefined && Number.isFinite(number)
+            ? number.toFixed(decimals)
+            : "—";
     }
 
-    function updateCurrentValues(reading) {
-        const recordedAt = formatTimestamp(
-            reading.sampled_at || reading.recorded_at
-        );
-        const timestampLabel = reading.persisted
-            ? "Recorded"
-            : "Updated";
+    function formatHeaterState(value) {
+        if (value === "on") return "ON";
+        if (value === "off") return "OFF";
+        return "Unknown";
+    }
+
+    function updateCurrentValues(telemetry, status) {
+        const receivedAt = telemetry.received_at || status.last_seen_at;
+        const timestampLabel = formatTimestamp(receivedAt);
+        const age = Number(status.age_seconds);
+        const ageLabel = Number.isFinite(age)
+            ? ` · ${Math.floor(age)}s ago`
+            : "";
 
         if (temperatureValue) {
-            temperatureValue.textContent =
-                `${Number(reading.temperature_c).toFixed(2)} °C`;
+            const value = formatNumber(telemetry.temperature_c);
+            temperatureValue.textContent = value === "—" ? value : `${value} °C`;
         }
 
         if (humidityValue) {
-            humidityValue.textContent =
-                `${Number(reading.humidity_percent).toFixed(2)} %`;
+            const value = formatNumber(telemetry.humidity_percent);
+            humidityValue.textContent = value === "—" ? value : `${value} %`;
         }
 
         if (temperatureTime) {
-            temperatureTime.textContent = `${timestampLabel} ${recordedAt}`;
+            temperatureTime.textContent = `ESP32 reading · ${timestampLabel}${ageLabel}`;
         }
 
         if (humidityTime) {
-            humidityTime.textContent = `${timestampLabel} ${recordedAt}`;
+            humidityTime.textContent = `ESP32 reading · ${timestampLabel}${ageLabel}`;
         }
+
+        if (wifiValue) {
+            const rssi = telemetry.wifi_rssi_dbm;
+            wifiValue.textContent = (
+                rssi !== null && rssi !== undefined && Number.isFinite(Number(rssi))
+            ) ? `${Number(rssi)} dBm` : "—";
+        }
+
+        if (wifiTime) {
+            wifiTime.textContent = "Reported by ESP32";
+        }
+
+        if (heaterValue) {
+            heaterValue.textContent = formatHeaterState(telemetry.heater_state);
+        }
+
+        if (heaterTime) {
+            heaterTime.textContent = telemetry.heater_state === "unknown"
+                ? "Feedback not yet verified"
+                : `Last reported ${timestampLabel}`;
+        }
+
+        if (deviceValue) {
+            deviceValue.textContent = telemetry.device_id || "—";
+        }
+
+        if (firmwareValue) {
+            firmwareValue.textContent = telemetry.firmware_version || "—";
+        }
+
+        if (lastSeenValue) {
+            lastSeenValue.textContent = timestampLabel;
+            lastSeenValue.dateTime = receivedAt || "";
+        }
+    }
+
+    function clearCurrentValues(message) {
+        [
+            temperatureValue,
+            humidityValue,
+            wifiValue,
+            heaterValue
+        ].forEach(element => {
+            if (element) element.textContent = "—";
+        });
+
+        if (temperatureTime) temperatureTime.textContent = message;
+        if (humidityTime) humidityTime.textContent = message;
+        if (wifiTime) wifiTime.textContent = message;
+        if (heaterTime) heaterTime.textContent = message;
+        if (deviceValue) deviceValue.textContent = "—";
+        if (firmwareValue) firmwareValue.textContent = "—";
+        if (lastSeenValue) {
+            lastSeenValue.textContent = "—";
+            lastSeenValue.removeAttribute("datetime");
+        }
+    }
+
+    function updateControllerStatus(data) {
+        const controllerStatus = data.controller_status || "not_connected";
+        const sensorStatus = data.sensor_status || "not_connected";
+        const telemetry = data.telemetry;
+
+        if (telemetry) {
+            updateCurrentValues(telemetry, data);
+        } else {
+            clearCurrentValues("No ESP32 telemetry received");
+        }
+
+        if (controllerStatus === "connected") {
+            if (sensorStatus === "ok") {
+                setStatus("Controller Connected", "success");
+                showFeedback(
+                    "Live environmental telemetry is being received from the ESP32.",
+                    "success"
+                );
+            } else if (sensorStatus === "error") {
+                setStatus("Sensor Error", "error");
+                showFeedback(
+                    "The ESP32 is online, but its SHT45 sensor reported an error.",
+                    "error"
+                );
+            } else {
+                setStatus("Sensor Not Connected", "pending");
+                showFeedback(
+                    "The ESP32 is online, but the SHT45 is not reporting valid readings.",
+                    "error"
+                );
+            }
+
+            return;
+        }
+
+        if (controllerStatus === "stale") {
+            setStatus("Telemetry Stale", "pending");
+            showFeedback(
+                `No recent controller update. Last telemetry was received ${formatTimestamp(data.last_seen_at)}.`,
+                "error"
+            );
+            return;
+        }
+
+        setStatus("Controller Not Connected", "pending");
+        showFeedback(
+            "No ESP32 telemetry has been received. Check the controller and local Wi-Fi connection.",
+            "error"
+        );
     }
 
     function createSvgElement(name, attributes = {}) {
@@ -116,14 +234,18 @@ document.addEventListener("DOMContentLoaded", () => {
 
         container.replaceChildren();
 
-        const validReadings = readings.filter(item =>
-            Number.isFinite(Number(item[field]))
-        );
+        const validReadings = readings.filter(item => {
+            const value = item[field];
+
+            return value !== null &&
+                value !== undefined &&
+                Number.isFinite(Number(value));
+        });
 
         if (!validReadings.length) {
             const empty = document.createElement("p");
             empty.className = "environment-chart-empty";
-            empty.textContent = "No recorded readings available yet.";
+            empty.textContent = "No controller readings available yet.";
             container.appendChild(empty);
             return;
         }
@@ -149,7 +271,7 @@ document.addEventListener("DOMContentLoaded", () => {
         const svg = createSvgElement("svg", {
             viewBox: `0 0 ${width} ${height}`,
             role: "img",
-            "aria-label": "Historical environment readings chart"
+            "aria-label": "Historical ESP32 controller readings chart"
         });
 
         for (let index = 0; index <= 4; index += 1) {
@@ -210,15 +332,21 @@ document.addEventListener("DOMContentLoaded", () => {
         axis.className = "environment-chart-axis";
 
         const first = document.createElement("span");
-        first.textContent = formatTimestamp(validReadings[0].recorded_at);
+        first.textContent = formatTimestamp(validReadings[0].received_at);
 
         const last = document.createElement("span");
         last.textContent = formatTimestamp(
-            validReadings[validReadings.length - 1].recorded_at
+            validReadings[validReadings.length - 1].received_at
         );
 
         axis.append(first, last);
         container.appendChild(axis);
+    }
+
+    function appendCell(row, value) {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
     }
 
     function renderHistory(readings) {
@@ -253,9 +381,9 @@ document.addEventListener("DOMContentLoaded", () => {
             const row = document.createElement("tr");
             const cell = document.createElement("td");
 
-            cell.colSpan = 3;
+            cell.colSpan = 6;
             cell.className = "environment-history-empty";
-            cell.textContent = "No environment readings have been recorded.";
+            cell.textContent = "No controller telemetry has been recorded.";
 
             row.appendChild(cell);
             historyBody.appendChild(row);
@@ -265,25 +393,44 @@ document.addEventListener("DOMContentLoaded", () => {
         recent.forEach(reading => {
             const row = document.createElement("tr");
 
-            const timeCell = document.createElement("td");
-            timeCell.textContent = formatTimestamp(reading.recorded_at);
+            appendCell(row, formatTimestamp(reading.received_at));
 
-            const temperatureCell = document.createElement("td");
-            temperatureCell.textContent =
-                `${Number(reading.temperature_c).toFixed(2)} °C`;
+            const temperature = formatNumber(reading.temperature_c);
+            appendCell(row, temperature === "—" ? temperature : `${temperature} °C`);
 
-            const humidityCell = document.createElement("td");
-            humidityCell.textContent =
-                `${Number(reading.humidity_percent).toFixed(2)} %`;
+            const humidity = formatNumber(reading.humidity_percent);
+            appendCell(row, humidity === "—" ? humidity : `${humidity} %`);
 
-            row.append(timeCell, temperatureCell, humidityCell);
+            appendCell(row, formatHeaterState(reading.heater_state));
+
+            const rssi = reading.wifi_rssi_dbm;
+            appendCell(
+                row,
+                rssi === null || rssi === undefined ? "—" : `${Number(rssi)} dBm`
+            );
+
+            appendCell(
+                row,
+                String(reading.sensor_status || "unknown").replaceAll("_", " ").toUpperCase()
+            );
+
             historyBody.appendChild(row);
         });
     }
 
-    async function loadHistory() {
+    async function loadControllerStatus(force = false) {
+        if (statusRequestInProgress || panel.hidden) return;
+
+        statusRequestInProgress = true;
+
+        if (refreshButton && force) {
+            refreshButton.disabled = true;
+            refreshButton.textContent = "Refreshing...";
+        }
+
         try {
-            const response = await fetch("/api/environment/history?limit=100", {
+            const response = await fetch("/api/controller/status", {
+                method: "GET",
                 headers: { "Accept": "application/json" },
                 cache: "no-store"
             });
@@ -291,100 +438,83 @@ document.addEventListener("DOMContentLoaded", () => {
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-                throw new Error(data.message || "Unable to load environment history.");
+                throw new Error(
+                    data.message || "Unable to retrieve ESP32 controller status."
+                );
             }
 
-            renderHistory(data.readings || []);
-            historyLoaded = true;
+            updateControllerStatus(data);
+
+            if (force) {
+                showFeedback(
+                    "Controller telemetry status refreshed.",
+                    "success"
+                );
+            }
 
         } catch (error) {
-            console.error("Environment history error:", error);
-            showFeedback(error.message, "error");
+            console.error("ESP32 controller status error:", error);
+            setStatus("Backend Unavailable", "error");
+            showFeedback(
+                error.message || "Unable to contact the SmartHatchML controller API.",
+                "error"
+            );
+
+        } finally {
+            statusRequestInProgress = false;
+
+            if (refreshButton && force) {
+                refreshButton.disabled = false;
+                refreshButton.textContent = "Refresh Telemetry";
+            }
         }
     }
 
-    async function sampleEnvironment(force = false) {
-        if (requestInProgress || panel.hidden) return;
+    async function loadHistory() {
+        if (historyRequestInProgress || panel.hidden) return;
 
-        requestInProgress = true;
-
-        if (refreshButton && force) {
-            refreshButton.disabled = true;
-            refreshButton.textContent = "Reading Sensor...";
-        }
-
-        if (!hasDisplayedReading) {
-            setStatus("Connecting...", "pending");
-        }
+        historyRequestInProgress = true;
 
         try {
-            const response = await fetch("/api/environment/live", {
-                method: "POST",
-                headers: {
-                    "Accept": "application/json",
-                    "Content-Type": "application/json"
-                },
-                body: JSON.stringify({ force }),
+            const response = await fetch("/api/controller/history?limit=100", {
+                method: "GET",
+                headers: { "Accept": "application/json" },
                 cache: "no-store"
             });
 
             const data = await response.json();
 
             if (!response.ok || !data.success) {
-                const error = new Error(
-                    data.message || "Unable to read the environment sensor."
+                throw new Error(
+                    data.message || "Unable to load controller telemetry history."
                 );
-                error.sensorStatus = data.sensor_status;
-                error.lastReading = data.last_reading;
-                throw error;
             }
 
-            updateCurrentValues(data.reading);
-            hasDisplayedReading = true;
-            setStatus("Connected", "success");
-
-            if (data.persisted) {
-                showFeedback(
-                    "A new sensor measurement was saved to history.",
-                    "success"
-                );
-                await loadHistory();
-            } else if (!historyLoaded) {
-                showFeedback(
-                    "Live monitoring is active. Historical readings are saved every 30 seconds.",
-                    "success"
-                );
-                await loadHistory();
-            } else if (force) {
-                showFeedback("Live sensor reading refreshed.", "success");
-            }
+            renderHistory(data.readings || []);
 
         } catch (error) {
-            console.error("Environment sensor error:", error);
-
-            if (error.lastReading && !hasDisplayedReading) {
-                updateCurrentValues(error.lastReading);
-                hasDisplayedReading = true;
-            }
-
-            if (error.sensorStatus === "error") {
-                setStatus("Sensor Error", "error");
-            } else {
-                setStatus("Not Connected", "pending");
-            }
-
-            showFeedback(
-                error.message || "The sensor is unavailable. Check the I2C connection.",
-                "error"
-            );
+            console.error("Controller telemetry history error:", error);
+            showFeedback(error.message, "error");
 
         } finally {
-            requestInProgress = false;
+            historyRequestInProgress = false;
+        }
+    }
 
-            if (refreshButton && force) {
-                refreshButton.disabled = false;
-                refreshButton.textContent = "Refresh Readings";
-            }
+    async function refreshAll() {
+        if (refreshButton) {
+            refreshButton.disabled = true;
+            refreshButton.textContent = "Refreshing...";
+        }
+
+        await Promise.all([
+            loadControllerStatus(true),
+            loadHistory()
+        ]);
+
+        if (refreshButton) {
+            refreshButton.disabled = false;
+            refreshButton.textContent = "Refresh Telemetry";
         }
     }
 
@@ -393,17 +523,17 @@ document.addEventListener("DOMContentLoaded", () => {
     ).forEach(button => {
         button.addEventListener("click", () => {
             window.setTimeout(() => {
-                sampleEnvironment();
+                loadControllerStatus();
                 loadHistory();
             }, 0);
         });
     });
 
-    refreshButton?.addEventListener("click", () => sampleEnvironment(true));
+    refreshButton?.addEventListener("click", refreshAll);
 
     window.setInterval(() => {
         if (!panel.hidden) {
-            sampleEnvironment();
+            loadControllerStatus();
         }
     }, pollInterval);
 

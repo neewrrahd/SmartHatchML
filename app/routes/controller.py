@@ -15,6 +15,7 @@ from app.services.controller_service import (
     record_controller_telemetry,
     get_controller_status,
     get_latest_controller_telemetry,
+    get_controller_telemetry_history,
     serialize_controller_telemetry
 )
 
@@ -190,4 +191,46 @@ def latest_controller_reading():
             telemetry
         )
 
+    }), 200
+
+# ==========================================================
+# CONTROLLER TELEMETRY HISTORY
+# ==========================================================
+
+@controller_bp.route(
+    "/api/controller/history",
+    methods=["GET"]
+)
+def controller_telemetry_history():
+    """Return recent ESP32 telemetry records for dashboard charts."""
+    default_limit = 100
+    maximum_limit = 500
+
+    raw_limit = request.args.get("limit", str(default_limit))
+
+    try:
+        limit = int(raw_limit)
+    except (TypeError, ValueError):
+        return jsonify({
+            "success": False,
+            "message": "The history limit must be an integer."
+        }), 400
+
+    if not 1 <= limit <= maximum_limit:
+        return jsonify({
+            "success": False,
+            "message": (
+                f"The history limit must be between 1 and {maximum_limit}."
+            )
+        }), 400
+
+    readings = get_controller_telemetry_history(limit)
+
+    return jsonify({
+        "success": True,
+        "count": len(readings),
+        "readings": [
+            serialize_controller_telemetry(reading)
+            for reading in readings
+        ]
     }), 200

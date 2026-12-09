@@ -332,3 +332,72 @@ def test_latest_returns_saved_telemetry(client):
     assert data["telemetry"]["temperature_c"] == 37.6
 
     assert data["telemetry"]["heater_state"] == "on"
+
+
+def test_controller_history_returns_records_in_chronological_order(
+    client,
+    app
+):
+    first_response = client.post(
+        "/api/controller/telemetry",
+        json=valid_payload(),
+        headers=auth_headers()
+    )
+
+    second_response = client.post(
+        "/api/controller/telemetry",
+        json=valid_payload(),
+        headers=auth_headers()
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+
+    with app.app_context():
+        records = (
+            ControllerTelemetry.query
+            .order_by(ControllerTelemetry.id.asc())
+            .all()
+        )
+
+        now = datetime.now(timezone.utc)
+        records[0].received_at = now - timedelta(minutes=2)
+        records[1].received_at = now - timedelta(minutes=1)
+        db.session.commit()
+
+    response = client.get("/api/controller/history?limit=2")
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["success"] is True
+    assert data["count"] == 2
+    assert [item["id"] for item in data["readings"]] == [1, 2]
+    assert data["readings"][0]["temperature_c"] == 37.6
+    assert data["readings"][1]["humidity_percent"] == 60.0
+
+
+def test_controller_history_returns_empty_list_when_no_records_exist(client):
+    response = client.get("/api/controller/history")
+
+    assert response.status_code == 200
+
+    data = response.get_json()
+
+    assert data["success"] is True
+    assert data["count"] == 0
+    assert data["readings"] == []
+
+
+@pytest.mark.parametrize(
+    "limit",
+    ["abc", "0", "-1", "501"]
+)
+def test_controller_history_rejects_invalid_limit(client, limit):
+    response = client.get(
+        f"/api/controller/history?limit={limit}"
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False

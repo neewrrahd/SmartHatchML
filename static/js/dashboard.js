@@ -4,7 +4,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const systemStatus = $("system-status");
     const sidebarSystemStatus = $("sidebar-system-status");
     const statusIndicators = document.querySelectorAll(".status-indicator");
-    const environmentPageStatus = $("environment-page-status");
     const batchForm = $("batch-form");
     const batchFormPanel = $("batch-form-panel");
     const batchList = $("batch-list");
@@ -184,7 +183,6 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!hardware) return;
 
         const camera = hardware.camera === "connected";
-        const sensor = hardware.sht45 === "connected";
         const leds = hardware.candling_leds === "installed";
 
         setBadge(
@@ -194,22 +192,73 @@ document.addEventListener("DOMContentLoaded", () => {
         );
 
         setBadge(
-            $("hardware-sht45-status"),
-            sensor ? "Connected" : "Not Connected",
-            sensor ? "success" : "pending"
-        );
-
-        setBadge(
             $("hardware-led-status"),
             leds ? "Installed" : "Not Installed",
             leds ? "success" : "pending"
         );
 
-        setBadge(
-            environmentPageStatus,
-            sensor ? "Connected" : "Not Connected",
-            sensor ? "success" : "pending"
-        );
+        // The SHT45 is connected to the ESP32, not the Raspberry Pi I2C bus.
+        // Its status is therefore updated by checkControllerHardwareStatus().
+    }
+
+    async function checkControllerHardwareStatus() {
+        const controllerBadge = $("hardware-esp32-status");
+        const sensorBadge = $("hardware-sht45-status");
+
+        try {
+            const response = await fetch("/api/controller/status", {
+                method: "GET",
+                headers: { "Accept": "application/json" },
+                cache: "no-store"
+            });
+
+            if (!response.ok) {
+                throw new Error(`Controller status request failed: ${response.status}`);
+            }
+
+            const data = await response.json();
+
+            if (!data.success) {
+                throw new Error(data.message || "Unable to read controller status.");
+            }
+
+            const controllerStatus = data.controller_status || "not_connected";
+            const sensorStatus = data.sensor_status || "not_connected";
+
+            const controllerLabels = {
+                connected: ["Connected", "success"],
+                stale: ["Stale", "pending"],
+                not_connected: ["Not Connected", "pending"]
+            };
+
+            const controllerDisplay = controllerLabels[controllerStatus] ||
+                ["Unknown", "pending"];
+
+            setBadge(
+                controllerBadge,
+                controllerDisplay[0],
+                controllerDisplay[1]
+            );
+
+            if (controllerStatus !== "connected") {
+                setBadge(
+                    sensorBadge,
+                    controllerStatus === "stale" ? "Controller Stale" : "Waiting for ESP32",
+                    "pending"
+                );
+            } else if (sensorStatus === "ok") {
+                setBadge(sensorBadge, "Connected", "success");
+            } else if (sensorStatus === "error") {
+                setBadge(sensorBadge, "Sensor Error", "removed");
+            } else {
+                setBadge(sensorBadge, "Not Connected", "pending");
+            }
+
+        } catch (error) {
+            setBadge(controllerBadge, "Unavailable", "removed");
+            setBadge(sensorBadge, "Unknown", "pending");
+            console.error("ESP32 controller status error:", error);
+        }
     }
 
     async function checkSystemHealth() {
@@ -1577,7 +1626,9 @@ document.addEventListener("DOMContentLoaded", () => {
     setActivePage("overview");
 
     checkSystemHealth();
+    checkControllerHardwareStatus();
     loadBatches();
 
     window.setInterval(checkSystemHealth, 30000);
+    window.setInterval(checkControllerHardwareStatus, 5000);
 });

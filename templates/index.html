@@ -5,8 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=2">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=1">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=2">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/candling.css') }}?v=1">
 </head>
 <body>
@@ -79,9 +79,10 @@
                     <section class="panel">
                         <div class="panel-heading"><div><h3>Hardware Status</h3><p>Connection status reported by the system</p></div><span class="panel-tag">SYSTEM MONITOR</span></div>
                         <div class="hardware-list">
-                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Raspberry Pi 5</span><span class="hardware-description">Main processing unit</span></div><span class="status-badge status-pending" id="hardware-pi-status">Verification Pending</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Raspberry Pi 5</span><span class="hardware-description">Main processing unit and local backend</span></div><span class="status-badge status-pending" id="hardware-pi-status">Verification Pending</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">ESP32 Controller</span><span class="hardware-description">Wi-Fi telemetry and hardware controller</span></div><span class="status-badge status-pending" id="hardware-esp32-status">Not Connected</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">Camera</span><span class="hardware-description">Egg image acquisition</span></div><span class="status-badge status-pending" id="hardware-camera-status">Not Connected</span></div>
-                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">SHT45 Sensor</span><span class="hardware-description">Temperature and humidity monitoring</span></div><span class="status-badge status-pending" id="hardware-sht45-status">Not Connected</span></div>
+                            <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">SHT45 Sensor</span><span class="hardware-description">Environmental sensor reported by ESP32</span></div><span class="status-badge status-pending" id="hardware-sht45-status">Waiting for ESP32</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">LED Candling Board</span><span class="hardware-description">Under-tray egg illumination</span></div><span class="status-badge status-pending" id="hardware-led-status">Not Installed</span></div>
                             <div class="hardware-item"><div class="hardware-information"><span class="hardware-name">XH-W3001 Controller</span><span class="hardware-description">Independent temperature regulation</span></div><span class="status-badge status-pending" id="hardware-controller-status">Not Verified</span></div>
                         </div>
@@ -156,18 +157,18 @@
                     <div>
                         <p class="eyebrow">INCUBATION CONDITIONS</p>
                         <h2>Environment Monitoring</h2>
-                        <p>Live temperature and relative humidity update automatically while this page is open. Historical readings are saved every 30 seconds.</p>
+                        <p>Live readings are received from the SHT45 connected to the ESP32 controller. The Raspberry Pi stores telemetry locally.</p>
                     </div>
-                    <span class="capacity-chip">ENVIRONMENT SENSOR</span>
+                    <span class="capacity-chip">ESP32 TELEMETRY</span>
                 </div>
 
                 <section class="panel environment-panel">
                     <div class="panel-heading">
                         <div>
                             <h3>Current Environmental Readings</h3>
-                            <p>Measurements are requested from the physical sensor and saved to the database.</p>
+                            <p>Values reported by the ESP32 over the local network.</p>
                         </div>
-                        <span class="status-badge status-pending" id="environment-page-status">Not Connected</span>
+                        <span class="status-badge status-pending" id="environment-page-status">Waiting for Controller</span>
                     </div>
 
                     <div class="environment-metric-grid">
@@ -175,15 +176,35 @@
                             <span class="metric-symbol">°C</span>
                             <span class="metric-label">Temperature</span>
                             <strong id="environment-temperature">—</strong>
-                            <small id="environment-temperature-time">Waiting for a sensor measurement</small>
+                            <small id="environment-temperature-time">Waiting for ESP32 telemetry</small>
                         </article>
 
                         <article class="environment-metric">
                             <span class="metric-symbol">%</span>
                             <span class="metric-label">Relative Humidity</span>
                             <strong id="environment-humidity">—</strong>
-                            <small id="environment-humidity-time">Waiting for a sensor measurement</small>
+                            <small id="environment-humidity-time">Waiting for ESP32 telemetry</small>
                         </article>
+
+                        <article class="environment-metric">
+                            <span class="metric-symbol">Wi-Fi</span>
+                            <span class="metric-label">Signal Strength</span>
+                            <strong id="environment-wifi-rssi">—</strong>
+                            <small id="environment-wifi-time">ESP32 network signal</small>
+                        </article>
+
+                        <article class="environment-metric">
+                            <span class="metric-symbol">HEAT</span>
+                            <span class="metric-label">Heater Feedback</span>
+                            <strong id="environment-heater-state">Unknown</strong>
+                            <small id="environment-heater-time">Feedback not yet verified</small>
+                        </article>
+                    </div>
+
+                    <div class="environment-device-meta">
+                        <span><strong>Device:</strong> <code id="environment-device-id">—</code></span>
+                        <span><strong>Firmware:</strong> <code id="environment-firmware-version">—</code></span>
+                        <span><strong>Last received:</strong> <time id="environment-last-seen">—</time></span>
                     </div>
 
                     <div class="environment-actions">
@@ -193,13 +214,13 @@
                             data-state="info"
                             role="status"
                             aria-live="polite"
-                        >Open this page to request a real sensor measurement.</p>
+                        >Waiting for telemetry from the ESP32 controller.</p>
 
                         <button
                             class="button button-secondary"
                             id="environment-refresh"
                             type="button"
-                        >Refresh Readings</button>
+                        >Refresh Telemetry</button>
                     </div>
                 </section>
 
@@ -208,14 +229,14 @@
                         <div class="panel-heading">
                             <div>
                                 <h3>Temperature Trend</h3>
-                                <p>Recorded temperature readings in degrees Celsius.</p>
+                                <p>ESP32-reported temperature readings in degrees Celsius.</p>
                             </div>
                         </div>
                         <div
                             class="environment-chart"
                             id="environment-temperature-chart"
                         >
-                            <p class="environment-chart-empty">No recorded readings available yet.</p>
+                            <p class="environment-chart-empty">No controller readings available yet.</p>
                         </div>
                     </section>
 
@@ -223,14 +244,14 @@
                         <div class="panel-heading">
                             <div>
                                 <h3>Humidity Trend</h3>
-                                <p>Recorded relative humidity measurements.</p>
+                                <p>ESP32-reported relative humidity measurements.</p>
                             </div>
                         </div>
                         <div
                             class="environment-chart"
                             id="environment-humidity-chart"
                         >
-                            <p class="environment-chart-empty">No recorded readings available yet.</p>
+                            <p class="environment-chart-empty">No controller readings available yet.</p>
                         </div>
                     </section>
                 </div>
@@ -238,8 +259,8 @@
                 <section class="panel environment-history-panel">
                     <div class="panel-heading">
                         <div>
-                            <h3>Reading History</h3>
-                            <p>Recent measurements stored in the environment database.</p>
+                            <h3>Controller Telemetry History</h3>
+                            <p>Recent ESP32 measurements saved in the Raspberry Pi database.</p>
                         </div>
                         <span class="panel-tag" id="environment-history-count">0 recorded readings</span>
                     </div>
@@ -248,15 +269,18 @@
                         <table class="environment-history-table">
                             <thead>
                                 <tr>
-                                    <th>Recorded At</th>
+                                    <th>Received At</th>
                                     <th>Temperature</th>
-                                    <th>Relative Humidity</th>
+                                    <th>Humidity</th>
+                                    <th>Heater Feedback</th>
+                                    <th>Wi-Fi</th>
+                                    <th>Sensor Status</th>
                                 </tr>
                             </thead>
                             <tbody id="environment-history-body">
                                 <tr>
-                                    <td colspan="3" class="environment-history-empty">
-                                        No environment readings have been recorded.
+                                    <td colspan="6" class="environment-history-empty">
+                                        No controller telemetry has been recorded.
                                     </td>
                                 </tr>
                             </tbody>
@@ -292,8 +316,8 @@
         <footer class="app-footer"><span>SmartHatchML &copy; 2026</span><span>Raspberry Pi 5 Development</span></footer>
     </div>
 </div>
-<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=3"></script>
-<script src="{{ url_for('static', filename='js/environment.js') }}?v=2"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}?v=4"></script>
+<script src="{{ url_for('static', filename='js/environment.js') }}?v=3"></script>
 <script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling-camera.js') }}?v=5"></script>
 </body>

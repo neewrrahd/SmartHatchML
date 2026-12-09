@@ -261,6 +261,26 @@ def get_latest_controller_telemetry():
 
 
 # ==========================================
+# CONTROLLER TELEMETRY HISTORY
+# ==========================================
+
+def get_controller_telemetry_history(limit=100):
+    """Return recent controller readings in chronological order."""
+    readings = (
+        ControllerTelemetry.query
+        .order_by(
+            ControllerTelemetry.received_at.desc(),
+            ControllerTelemetry.id.desc()
+        )
+        .limit(limit)
+        .all()
+    )
+
+    readings.reverse()
+    return readings
+
+
+# ==========================================
 # CONTROLLER CONNECTION STATUS
 # ==========================================
 
