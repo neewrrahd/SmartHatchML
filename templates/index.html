@@ -6,7 +6,7 @@
     <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=3">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=3">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=4">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/candling.css') }}?v=1">
 </head>
 <body>
@@ -212,7 +212,7 @@
                         <div class="environment-control-heading">
                             <div>
                                 <h3 id="environment-control-heading">Heater Control</h3>
-                                <p>Choose automatic temperature control or a manual simulation request.</p>
+                                <p>Automatic uses 37.5 °C. Manual lets you select a target and enable or disable thermostat heating.</p>
                             </div>
                             <span class="status-badge status-pending" id="environment-control-status">Waiting for ESP32</span>
                         </div>
@@ -237,33 +237,40 @@
                             </div>
 
                             <div class="environment-control-group" id="environment-manual-controls" hidden>
-                                <span class="environment-control-label">Manual Heater Request</span>
+                                <label class="environment-control-label" for="environment-manual-target">Manual target (°C)</label>
+                                <div class="environment-target-row">
+                                    <input id="environment-manual-target" type="number" min="30" max="38" step="0.1" value="37.5" inputmode="decimal" disabled>
+                                    <button class="environment-control-button" id="environment-target-save" type="button" disabled>Apply target</button>
+                                </div>
+                                <span class="environment-control-label">Heating enable</span>
                                 <div class="environment-control-buttons">
                                     <button
                                         class="environment-control-button environment-control-on"
                                         id="environment-heater-on"
                                         type="button"
-                                    >Request ON</button>
+                                    >Enable heating</button>
                                     <button
                                         class="environment-control-button environment-control-off"
                                         id="environment-heater-off"
                                         type="button"
-                                    >Request OFF</button>
+                                    >Disable heating</button>
                                 </div>
                             </div>
 
                             <div class="environment-control-ack">
                                 <span class="environment-control-label">ESP32 Acknowledgement</span>
                                 <strong id="environment-control-ack">Waiting for controller</strong>
+                                <small id="environment-active-target">Requested target: —</small>
                                 <small id="environment-control-version">No command version received</small>
                             </div>
                         </div>
 
                         <p class="environment-simulation-notice">
-                            SIMULATION ONLY — These controls change the ESP32 software request.
-                            The physical relay output remains disabled; no heater is energized.
-                            Automatic mode currently uses a temporary 37.50 °C test target
-                            with 0.50 °C hysteresis; these are not validated incubation settings.
+                            DEVELOPMENT / BENCH TEST ONLY — Thermostat requests are not actual heater feedback.
+                            Automatic target: 37.5 °C. Manual target: 30–38 °C (test range).
+                            Hysteresis: 0.5 °C; software overtemperature cutoff: 39 °C.
+                            Relay operation is for isolated bench testing with no heater load. Do not connect mains or a heater.
+                            Independent hardware protection has not yet been validated.
                         </p>
                     </section>
 
@@ -383,7 +390,7 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=4"></script>
-<script src="{{ url_for('static', filename='js/environment.js') }}?v=5"></script>
+<script src="{{ url_for('static', filename='js/environment.js') }}?v=6"></script>
 <script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling-camera.js') }}?v=5"></script>
 </body>

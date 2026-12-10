@@ -415,3 +415,34 @@
         width: 100%;
     }
 }
+
+/* Responsive to the actual content width, including split-screen layouts. */
+.environment-metric-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+}
+.environment-control-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.environment-chart-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+}
+.environment-metric, .environment-control-card, .environment-control-group,
+.environment-control-ack, .environment-chart-card { min-width: 0; }
+.environment-metric strong {
+    font-size: clamp(19px, 2.5vw, 28px);
+    line-height: 1.18;
+    overflow-wrap: anywhere;
+}
+.environment-metric small, .environment-control-ack strong,
+.environment-control-button { overflow-wrap: anywhere; }
+.environment-control-heading { flex-wrap: wrap; }
+.environment-control-heading > * { min-width: 0; max-width: 100%; }
+.environment-control-buttons { display: flex; flex-wrap: wrap; }
+.environment-control-button { max-width: 100%; white-space: normal; }
+.environment-target-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+.environment-target-row input {
+    width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box;
+    padding: 8px; border: 1px solid #dbe2ea; border-radius: 7px;
+    background: white; color: #1f2937; font: inherit;
+}
+.environment-control-group[hidden] { display: none !important; }

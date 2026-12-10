@@ -35,22 +35,28 @@ document.addEventListener("DOMContentLoaded", () => {
     const manualControls = $("environment-manual-controls");
     const heaterOnButton = $("environment-heater-on");
     const heaterOffButton = $("environment-heater-off");
+    const manualTargetInput = $("environment-manual-target");
+    const targetSaveButton = $("environment-target-save");
+    const activeTargetLabel = $("environment-active-target");
+    let targetDirty = false;
+    let lastControl = null;
+    let controlGeneration = 0;
 
     const pollInterval = Math.max(
         1000,
         Number(panel.dataset.pollInterval) || 2000
     );
 
-    const historyRefreshInterval = Math.max(
-        10000,
-        Number(panel.dataset.historyRefreshInterval) || 30000
-    );
-
-    // Keep command acknowledgement feedback responsive without increasing
-    // the environmental telemetry/history request rate.
+    // Keep command acknowledgement feedback responsive independently
+    // from environmental telemetry polling.
     const controlPollInterval = Math.max(
         500,
         Number(panel.dataset.controlPollInterval) || 500
+    );
+
+    const historyRefreshInterval = Math.max(
+        10000,
+        Number(panel.dataset.historyRefreshInterval) || 30000
     );
 
     let statusRequestInProgress = false;
@@ -277,7 +283,9 @@ document.addEventListener("DOMContentLoaded", () => {
             automaticModeButton,
             manualModeButton,
             heaterOnButton,
-            heaterOffButton
+            heaterOffButton,
+            manualTargetInput,
+            targetSaveButton
         ].forEach(button => {
             if (button) button.disabled = disabled;
         });
@@ -300,11 +308,26 @@ document.addEventListener("DOMContentLoaded", () => {
         const mode = control.mode || "automatic";
         const manualCommand = control.manual_command || "off";
         const busy = controlRequestInProgress;
+        lastControl = control;
+        if (activeTargetLabel) {
+            const target = Number(control.target_temperature_c);
+            activeTargetLabel.textContent = Number.isFinite(target)
+                ? `Requested target: ${target.toFixed(1)} °C` : "Requested target: —";
+        }
+        if (manualTargetInput) {
+            if (!targetDirty && document.activeElement !== manualTargetInput) {
+                manualTargetInput.value = Number(control.manual_target_c ?? 37.5).toFixed(1);
+            }
+            manualTargetInput.disabled = !connected || mode !== "manual" || busy;
+        }
+        if (targetSaveButton) {
+            targetSaveButton.disabled = !connected || mode !== "manual" || busy;
+        }
 
         if (!connected) {
             setControlStatus("Controller Offline", "pending");
         } else if (control.acknowledged) {
-            setControlStatus("Command Received", "success");
+            setControlStatus("Command Applied", "success");
         } else {
             setControlStatus("Awaiting ESP32", "pending");
         }
@@ -313,7 +336,7 @@ document.addEventListener("DOMContentLoaded", () => {
             if (!connected) {
                 controlAcknowledgement.textContent = "Controller offline";
             } else if (control.acknowledged) {
-                controlAcknowledgement.textContent = "Received by ESP32 (simulation only)";
+                controlAcknowledgement.textContent = "Applied by ESP32";
             } else {
                 controlAcknowledgement.textContent = "Pending acknowledgement";
             }
@@ -360,13 +383,14 @@ document.addEventListener("DOMContentLoaded", () => {
                 mode === "manual" && manualCommand === "off" ? "true" : "false"
             );
             heaterOffButton.disabled =
-                !connected || mode !== "manual" || busy;
+                mode !== "manual" || busy;
         }
     }
 
     async function loadControlState() {
-        if (controlStateRequestInProgress || panel.hidden) return;
+        if (controlStateRequestInProgress || controlRequestInProgress || panel.hidden) return;
 
+        const generation = controlGeneration;
         controlStateRequestInProgress = true;
 
         try {
@@ -384,9 +408,10 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
             }
 
-            updateControlUI(data);
+            if (generation === controlGeneration && !controlRequestInProgress) updateControlUI(data);
 
         } catch (error) {
+            if (generation !== controlGeneration || controlRequestInProgress) return;
             console.error("Heater control state error:", error);
             setControlStatus("Control API Unavailable", "error");
 
@@ -401,9 +426,10 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    async function sendControlRequest(mode, manualCommand = "off") {
+    async function sendControlRequest(mode, manualCommand = "off", target = undefined) {
         if (controlRequestInProgress) return;
 
+        controlGeneration += 1;
         controlRequestInProgress = true;
         setControlButtonsDisabled(true);
         setControlStatus("Sending Request", "pending");
@@ -418,7 +444,8 @@ document.addEventListener("DOMContentLoaded", () => {
                 credentials: "same-origin",
                 body: JSON.stringify({
                     mode,
-                    manual_command: manualCommand
+                    manual_command: manualCommand,
+                    ...(target === undefined ? {} : {target_temperature_c: target})
                 })
             });
 
@@ -430,8 +457,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 );
             }
 
+            targetDirty = false;
+            lastControl = data.control;
+            if (manualTargetInput) manualTargetInput.value = Number(data.control.manual_target_c).toFixed(1);
             showFeedback(
-                data.message || "Control request saved. Waiting for ESP32 to receive it.",
+                data.message || "Control request saved. Waiting for ESP32.",
                 "success"
             );
 
@@ -779,8 +809,24 @@ document.addEventListener("DOMContentLoaded", () => {
         sendControlRequest("manual", "off");
     });
 
+    function readManualTarget() {
+        if (!manualTargetInput || !manualTargetInput.value || !manualTargetInput.checkValidity()) {
+            manualTargetInput?.reportValidity();
+            return null;
+        }
+        return Number(manualTargetInput.value);
+    }
+
+    manualTargetInput?.addEventListener("input", () => { targetDirty = true; });
+    targetSaveButton?.addEventListener("click", () => {
+        const target = readManualTarget();
+        if (target !== null && lastControl?.mode === "manual") {
+            sendControlRequest("manual", lastControl.manual_command, target);
+        }
+    });
     heaterOnButton?.addEventListener("click", () => {
-        sendControlRequest("manual", "on");
+        const target = readManualTarget();
+        if (target !== null) sendControlRequest("manual", "on", target);
     });
 
     heaterOffButton?.addEventListener("click", () => {

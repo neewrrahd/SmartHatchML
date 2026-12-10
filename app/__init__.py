@@ -52,5 +52,7 @@ def create_app(config_class=Config):
 
     with app.app_context():
         db.create_all()
+        from database.controller_migration import migrate_controller_setpoint
+        migrate_controller_setpoint(db.engine)
 
     return app

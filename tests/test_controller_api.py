@@ -615,6 +615,7 @@ def test_esp32_telemetry_acknowledges_matching_control_version(client):
         "control_version": version,
         "control_mode": "manual",
         "manual_command": "on",
+        "target_temperature_c": 37.5,
         "heater_command": "on",
         "heater_state": "unknown",
     })
@@ -657,6 +658,7 @@ def test_stale_control_version_does_not_acknowledge_latest_command(client):
         "control_version": 1,
         "control_mode": "automatic",
         "manual_command": "off",
+        "target_temperature_c": 37.5,
     })
 
     response = client.post(
@@ -828,6 +830,7 @@ def test_esp32_can_acknowledge_latest_command_without_waiting_for_telemetry(clie
             "control_version": command["version"],
             "control_mode": command["mode"],
             "manual_command": command["manual_command"],
+            "target_temperature_c": command["target_temperature_c"],
         },
         headers=auth_headers()
     )
@@ -864,6 +867,7 @@ def test_esp32_cannot_acknowledge_an_outdated_command(client):
             "control_version": 1,
             "control_mode": "automatic",
             "manual_command": "off",
+            "target_temperature_c": 37.5,
         },
         headers=auth_headers()
     )
@@ -908,3 +912,184 @@ def test_esp32_command_acknowledgement_rejects_invalid_payload(client, payload):
 
     assert response.status_code == 400
     assert response.get_json()["success"] is False
+
+# ==========================================
+# MANUAL THERMOSTAT SETPOINT
+# ==========================================
+
+@pytest.mark.parametrize(
+    "value",
+    [38.1, 29.9, True, "37.5", None, 37.55],
+)
+def test_invalid_manual_target(client, value):
+
+    client.post(
+        "/api/controller/telemetry",
+        json=valid_payload(),
+        headers=auth_headers(),
+    )
+
+    response = client.post(
+        "/api/controller/control",
+        json={
+            "mode": "manual",
+            "manual_command": "off",
+            "target_temperature_c": value,
+        },
+    )
+
+    assert response.status_code == 400
+    assert response.get_json()["success"] is False
+
+
+def test_setpoint_version_and_acknowledgement(client):
+
+    client.post(
+        "/api/controller/telemetry",
+        json=valid_payload(),
+        headers=auth_headers(),
+    )
+
+    def request_target(target):
+        response = client.post(
+            "/api/controller/control",
+            json={
+                "mode": "manual",
+                "manual_command": "on",
+                "target_temperature_c": target,
+            },
+        )
+        assert response.status_code == 200
+        return response.get_json()["control"]
+
+    first = request_target(36.5)
+    second = request_target(38.0)
+
+    assert second["version"] == first["version"] + 1
+    assert request_target(38.0)["version"] == second["version"]
+
+    command = client.get(
+        "/api/controller/command",
+        headers=auth_headers(),
+    ).get_json()["command"]
+
+    assert command["target_temperature_c"] == 38.0
+
+    acknowledgement = {
+        "device_id": valid_payload()["device_id"],
+        "control_version": second["version"],
+        "control_mode": "manual",
+        "manual_command": "on",
+    }
+
+    missing_target = client.post(
+        "/api/controller/command/ack",
+        json=acknowledgement,
+        headers=auth_headers(),
+    )
+    assert missing_target.status_code == 400
+
+    acknowledgement["target_temperature_c"] = 36.5
+    outdated_target = client.post(
+        "/api/controller/command/ack",
+        json=acknowledgement,
+        headers=auth_headers(),
+    )
+    assert outdated_target.status_code == 409
+
+    acknowledgement["target_temperature_c"] = 38.0
+    accepted = client.post(
+        "/api/controller/command/ack",
+        json=acknowledgement,
+        headers=auth_headers(),
+    )
+
+    assert accepted.status_code == 200
+    assert client.get(
+        "/api/controller/control"
+    ).get_json()["control"]["acknowledged"] is True
+
+    automatic = client.post(
+        "/api/controller/control",
+        json={
+            "mode": "automatic",
+            "manual_command": "off",
+        },
+    ).get_json()["control"]
+
+    assert automatic["target_temperature_c"] == 37.5
+    assert automatic["manual_target_c"] == 38.0
+    assert automatic["acknowledged"] is False
+
+
+def test_manual_off_can_revoke_when_disconnected(client):
+
+    response = client.post(
+        "/api/controller/control",
+        json={
+            "mode": "manual",
+            "manual_command": "off",
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.get_json()["control"]["manual_command"] == "off"
+
+
+def test_legacy_telemetry_cannot_acknowledge_setpoint(client):
+
+    client.get("/api/controller/control")
+
+    payload = valid_payload()
+    payload.update({
+        "control_version": 1,
+        "control_mode": "automatic",
+        "manual_command": "off",
+    })
+
+    response = client.post(
+        "/api/controller/telemetry",
+        json=payload,
+        headers=auth_headers(),
+    )
+
+    assert response.status_code == 201
+    assert response.get_json()["command"]["acknowledged"] is False
+
+
+def test_existing_sqlite_control_table_migration(tmp_path):
+
+    from sqlalchemy import create_engine
+    from database.controller_migration import migrate_controller_setpoint
+
+    engine = create_engine(
+        f"sqlite:///{tmp_path / 'legacy_controller.db'}"
+    )
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "CREATE TABLE controller_control_state ("
+            "id INTEGER PRIMARY KEY, "
+            "mode TEXT, "
+            "manual_command TEXT, "
+            "version INTEGER, "
+            "updated_at TEXT)"
+        )
+        connection.exec_driver_sql(
+            "INSERT INTO controller_control_state "
+            "VALUES (1, 'manual', 'on', 9, 'old')"
+        )
+
+    migrate_controller_setpoint(engine)
+    migrate_controller_setpoint(engine)
+
+    with engine.connect() as connection:
+        row = connection.exec_driver_sql(
+            "SELECT manual_command, version, manual_target_c, "
+            "acknowledged_target_c "
+            "FROM controller_control_state"
+        ).one()
+
+    assert tuple(row) == ("off", 10, 37.5, None)
+
+    engine.dispose()

@@ -44,6 +44,25 @@ VALID_MANUAL_COMMANDS = {
     "off",
 }
 
+AUTOMATIC_TARGET_C = 37.5
+MIN_MANUAL_TARGET_C = 30.0  # Development range; not validated incubation limits.
+MAX_MANUAL_TARGET_C = 38.0
+SAFETY_CUTOFF_C = 39.0
+HYSTERESIS_C = 0.5
+
+
+def validate_target_temperature(value):
+    target = read_number({"target_temperature_c": value}, "target_temperature_c", required=True)
+    if not MIN_MANUAL_TARGET_C <= target <= MAX_MANUAL_TARGET_C:
+        raise ValueError("Target temperature must be between 30.0 and 38.0 °C.")
+    if abs(target - round(target, 1)) > 1e-7:
+        raise ValueError("Target temperature must use 0.1 °C increments.")
+    return round(target, 1)
+
+
+def effective_target(state):
+    return AUTOMATIC_TARGET_C if state.mode == "automatic" else state.manual_target_c
+
 
 # ==========================================
 # VALIDATION HELPERS
@@ -265,7 +284,14 @@ def validate_controller_payload(payload):
                 "manual_command must be off in automatic mode."
             )
 
+    control_target_c = None
+    if "target_temperature_c" in payload:
+        if not control_fields_present:
+            raise ValueError("target_temperature_c requires control fields.")
+        control_target_c = validate_target_temperature(payload["target_temperature_c"])
+
     return {
+        "control_target_c": control_target_c,
         "device_id": device_id,
         "temperature_c": temperature,
         "humidity_percent": humidity,
@@ -327,11 +353,19 @@ def serialize_controller_control_state(state):
         state.acknowledged_version == state.version
         and state.acknowledged_mode == state.mode
         and state.acknowledged_manual_command == state.manual_command
+        and state.acknowledged_target_c == effective_target(state)
     )
 
     return {
         "mode": state.mode,
         "manual_command": state.manual_command,
+        "manual_target_c": state.manual_target_c,
+        "target_temperature_c": effective_target(state),
+        "acknowledged_target_c": state.acknowledged_target_c,
+        "min_manual_target_c": MIN_MANUAL_TARGET_C,
+        "max_manual_target_c": MAX_MANUAL_TARGET_C,
+        "safety_cutoff_c": SAFETY_CUTOFF_C,
+        "hysteresis_c": HYSTERESIS_C,
         "version": state.version,
         "acknowledged_version": state.acknowledged_version,
         "acknowledged": acknowledged,
@@ -346,7 +380,7 @@ def serialize_controller_control_state(state):
     }
 
 
-def update_controller_control_state(mode, manual_command="off"):
+def update_controller_control_state(mode, manual_command="off", target_temperature_c=None):
 
     if not isinstance(mode, str):
         raise ValueError("mode must be a string.")
@@ -368,12 +402,21 @@ def update_controller_control_state(mode, manual_command="off"):
         manual_command = "off"
 
     state = get_controller_control_state()
+    manual_target = state.manual_target_c
+    if target_temperature_c is not None:
+        target = validate_target_temperature(target_temperature_c)
+        if mode == "automatic" and target != AUTOMATIC_TARGET_C:
+            raise ValueError("Automatic target is fixed at 37.5 °C.")
+        if mode == "manual":
+            manual_target = target
 
     if (
-        state.mode != mode
+        state.manual_target_c != manual_target
+        or state.mode != mode
         or state.manual_command != manual_command
     ):
         state.mode = mode
+        state.manual_target_c = manual_target
         state.manual_command = manual_command
         state.version += 1
         state.updated_at = datetime.now(timezone.utc)
@@ -390,6 +433,7 @@ def acknowledge_controller_control(
     control_version,
     control_mode,
     manual_command,
+    target_temperature_c=None,
 ):
     """Record acknowledgement only when it matches the latest desired state."""
 
@@ -404,12 +448,14 @@ def acknowledge_controller_control(
         control_version != state.version
         or control_mode != state.mode
         or manual_command != state.manual_command
+        or target_temperature_c != effective_target(state)
     ):
         return False
 
     state.acknowledged_version = control_version
     state.acknowledged_mode = control_mode
     state.acknowledged_manual_command = manual_command
+    state.acknowledged_target_c = target_temperature_c
     state.acknowledged_device_id = device_id
     state.acknowledged_at = datetime.now(timezone.utc)
 
@@ -424,6 +470,7 @@ def record_controller_telemetry(payload):
 
     validated = validate_controller_payload(payload)
 
+    target_temperature_c = validated.pop("control_target_c")
     control_version = validated.pop("control_version")
     control_mode = validated.pop("control_mode")
     manual_command = validated.pop("manual_command")
@@ -439,6 +486,7 @@ def record_controller_telemetry(payload):
                 control_version=control_version,
                 control_mode=control_mode,
                 manual_command=manual_command,
+                target_temperature_c=target_temperature_c,
             )
 
         db.session.commit()

@@ -16,6 +16,7 @@ from database.database import db
 
 from app.services.controller_service import (
     DEVICE_ID_PATTERN,
+    validate_target_temperature,
     acknowledge_controller_control,
     record_controller_telemetry,
     get_controller_status,
@@ -182,6 +183,7 @@ def receive_telemetry():
         }), 500
 
 
+
 # ==========================================================
 # ESP32 COMMAND POLLING
 # ==========================================================
@@ -209,29 +211,42 @@ def poll_esp32_controller_command():
 
     try:
         state = get_controller_control_state()
+
         response = jsonify({
             "success": True,
             "command": serialize_controller_control_state(state),
         })
-        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+
+        response.headers["Cache-Control"] = (
+            "no-store, no-cache, must-revalidate"
+        )
         response.headers["Pragma"] = "no-cache"
+
         return response, 200
 
     except Exception:
         db.session.rollback()
-        logger.exception("Unable to retrieve ESP32 heater command.")
+
+        logger.exception(
+            "Unable to retrieve ESP32 heater command."
+        )
+
         return jsonify({
             "success": False,
             "message": "Unable to retrieve the current heater command."
         }), 500
 
 
+# ==========================================================
+# ESP32 COMMAND ACKNOWLEDGEMENT
+# ==========================================================
+
 @controller_bp.route(
     "/api/controller/command/ack",
     methods=["POST"]
 )
 def acknowledge_esp32_controller_command():
-    """Record that the ESP32 accepted the exact current command version."""
+    """Record acknowledgement of the current ESP32 command."""
 
     authentication = get_authentication_status()
 
@@ -281,7 +296,9 @@ def acknowledge_esp32_controller_command():
     ):
         return jsonify({
             "success": False,
-            "message": "control_version must be a non-negative integer."
+            "message": (
+                "control_version must be a non-negative integer."
+            )
         }), 400
 
     if not isinstance(control_mode, str):
@@ -315,8 +332,15 @@ def acknowledge_esp32_controller_command():
     if control_mode == "automatic" and manual_command != "off":
         return jsonify({
             "success": False,
-            "message": "manual_command must be off in automatic mode."
+            "message": (
+                "manual_command must be off in automatic mode."
+            )
         }), 400
+
+    try:
+        target = validate_target_temperature(payload.get("target_temperature_c"))
+    except ValueError as error:
+        return jsonify({"success": False, "message": str(error)}), 400
 
     try:
         acknowledged = acknowledge_controller_control(
@@ -324,19 +348,28 @@ def acknowledge_esp32_controller_command():
             control_version=control_version,
             control_mode=control_mode,
             manual_command=manual_command,
+            target_temperature_c=target,
         )
 
         if not acknowledged:
             db.session.rollback()
+
             current_state = get_controller_control_state()
+
             return jsonify({
                 "success": False,
                 "acknowledged": False,
-                "message": "The command is outdated or no longer matches the current desired state.",
-                "control": serialize_controller_control_state(current_state),
+                "message": (
+                    "The command is outdated or no longer matches "
+                    "the current desired state."
+                ),
+                "control": serialize_controller_control_state(
+                    current_state
+                ),
             }), 409
 
         db.session.commit()
+
         state = get_controller_control_state()
 
         return jsonify({
@@ -348,10 +381,16 @@ def acknowledge_esp32_controller_command():
 
     except Exception:
         db.session.rollback()
-        logger.exception("Unable to record ESP32 heater command acknowledgement.")
+
+        logger.exception(
+            "Unable to record ESP32 heater command acknowledgement."
+        )
+
         return jsonify({
             "success": False,
-            "message": "Unable to record heater command acknowledgement."
+            "message": (
+                "Unable to record heater command acknowledgement."
+            )
         }), 500
 
 
@@ -506,7 +545,11 @@ def update_dashboard_heater_control():
         )
     )
 
-    if controller_status["controller_status"] != "connected":
+    disabling = (
+        isinstance(mode, str) and mode.strip().lower() == "manual"
+        and isinstance(manual_command, str) and manual_command.strip().lower() == "off"
+    )
+    if controller_status["controller_status"] != "connected" and not disabling:
         return jsonify({
             "success": False,
             "message": (
@@ -533,7 +576,11 @@ def update_dashboard_heater_control():
     try:
         state = update_controller_control_state(
             mode=mode,
-            manual_command=manual_command
+            manual_command=manual_command,
+            target_temperature_c=(
+                validate_target_temperature(payload["target_temperature_c"])
+                if "target_temperature_c" in payload else None
+            ),
         )
 
         return jsonify({

@@ -613,6 +613,13 @@ class ControllerControlState(db.Model):
         default=1
     )
 
+    manual_target_c = db.Column(
+        db.Float, nullable=False, default=37.5,
+        server_default="37.5"
+    )
+
+    acknowledged_target_c = db.Column(db.Float, nullable=True)
+
     acknowledged_version = db.Column(
         db.Integer,
         nullable=False,
@@ -653,6 +660,10 @@ class ControllerControlState(db.Model):
         CheckConstraint(
             "manual_command IN ('on', 'off')",
             name="check_controller_manual_command"
+        ),
+        CheckConstraint(
+            "manual_target_c BETWEEN 30.0 AND 38.0",
+            name="check_controller_manual_target"
         ),
         CheckConstraint(
             "version >= 1",
