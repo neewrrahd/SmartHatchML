@@ -6,7 +6,7 @@
     <meta name="description" content="SmartHatchML chicken egg incubation monitoring system">
     <title>SmartHatchML | Dashboard</title>
     <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}?v=3">
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=2">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/environment.css') }}?v=3">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/candling.css') }}?v=1">
 </head>
 <body>
@@ -150,6 +150,7 @@
                 data-page-panel="environment"
                 data-poll-interval="{{ config.ENVIRONMENT_POLL_INTERVAL_MS }}"
                 data-history-refresh-interval="{{ config.ENVIRONMENT_HISTORY_REFRESH_INTERVAL_MS }}"
+                data-control-poll-interval="500"
                 hidden
             >
                 <div class="page-intro">
@@ -206,6 +207,65 @@
                             <small id="environment-heater-command-time">Software heating request</small>
                         </article>
                     </div>
+
+                    <section class="environment-control-card" aria-labelledby="environment-control-heading">
+                        <div class="environment-control-heading">
+                            <div>
+                                <h3 id="environment-control-heading">Heater Control</h3>
+                                <p>Choose automatic temperature control or a manual simulation request.</p>
+                            </div>
+                            <span class="status-badge status-pending" id="environment-control-status">Waiting for ESP32</span>
+                        </div>
+
+                        <div class="environment-control-grid">
+                            <div class="environment-control-group">
+                                <span class="environment-control-label">Operating Mode</span>
+                                <div class="environment-control-buttons">
+                                    <button
+                                        class="environment-control-button"
+                                        id="environment-mode-automatic"
+                                        type="button"
+                                        aria-pressed="true"
+                                    >Automatic</button>
+                                    <button
+                                        class="environment-control-button"
+                                        id="environment-mode-manual"
+                                        type="button"
+                                        aria-pressed="false"
+                                    >Manual</button>
+                                </div>
+                            </div>
+
+                            <div class="environment-control-group" id="environment-manual-controls" hidden>
+                                <span class="environment-control-label">Manual Heater Request</span>
+                                <div class="environment-control-buttons">
+                                    <button
+                                        class="environment-control-button environment-control-on"
+                                        id="environment-heater-on"
+                                        type="button"
+                                    >Request ON</button>
+                                    <button
+                                        class="environment-control-button environment-control-off"
+                                        id="environment-heater-off"
+                                        type="button"
+                                    >Request OFF</button>
+                                </div>
+                            </div>
+
+                            <div class="environment-control-ack">
+                                <span class="environment-control-label">ESP32 Acknowledgement</span>
+                                <strong id="environment-control-ack">Waiting for controller</strong>
+                                <small id="environment-control-version">No command version received</small>
+                            </div>
+                        </div>
+
+                        <p class="environment-simulation-notice">
+                            SIMULATION ONLY — These controls change the ESP32 software request.
+                            The physical relay output remains disabled; no heater is energized.
+                            Automatic mode currently uses a temporary 37.50 °C test target
+                            with 0.50 °C hysteresis; these are not validated incubation settings.
+                        </p>
+                    </section>
 
                     <div class="environment-device-meta">
                         <span><strong>Device:</strong> <code id="environment-device-id">—</code></span>
@@ -323,7 +383,7 @@
     </div>
 </div>
 <script src="{{ url_for('static', filename='js/dashboard.js') }}?v=4"></script>
-<script src="{{ url_for('static', filename='js/environment.js') }}?v=3"></script>
+<script src="{{ url_for('static', filename='js/environment.js') }}?v=5"></script>
 <script src="{{ url_for('static', filename='js/candling.js') }}?v=1"></script>
 <script src="{{ url_for('static', filename='js/candling-camera.js') }}?v=5"></script>
 </body>

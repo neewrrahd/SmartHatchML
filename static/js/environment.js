@@ -27,6 +27,15 @@ document.addEventListener("DOMContentLoaded", () => {
     const temperatureChart = $("environment-temperature-chart");
     const humidityChart = $("environment-humidity-chart");
 
+    const controlStatus = $("environment-control-status");
+    const controlAcknowledgement = $("environment-control-ack");
+    const controlVersionLabel = $("environment-control-version");
+    const automaticModeButton = $("environment-mode-automatic");
+    const manualModeButton = $("environment-mode-manual");
+    const manualControls = $("environment-manual-controls");
+    const heaterOnButton = $("environment-heater-on");
+    const heaterOffButton = $("environment-heater-off");
+
     const pollInterval = Math.max(
         1000,
         Number(panel.dataset.pollInterval) || 2000
@@ -37,8 +46,17 @@ document.addEventListener("DOMContentLoaded", () => {
         Number(panel.dataset.historyRefreshInterval) || 30000
     );
 
+    // Keep command acknowledgement feedback responsive without increasing
+    // the environmental telemetry/history request rate.
+    const controlPollInterval = Math.max(
+        500,
+        Number(panel.dataset.controlPollInterval) || 500
+    );
+
     let statusRequestInProgress = false;
     let historyRequestInProgress = false;
+    let controlStateRequestInProgress = false;
+    let controlRequestInProgress = false;
 
     function setStatus(label, state = "pending") {
         if (!statusBadge) return;
@@ -177,7 +195,8 @@ document.addEventListener("DOMContentLoaded", () => {
             temperatureValue,
             humidityValue,
             wifiValue,
-            heaterValue
+            heaterValue,
+            heaterCommandValue
         ].forEach(element => {
             if (element) element.textContent = "—";
         });
@@ -244,6 +263,189 @@ document.addEventListener("DOMContentLoaded", () => {
             "No ESP32 telemetry has been received. Check the controller and local Wi-Fi connection.",
             "error"
         );
+    }
+
+    function setControlStatus(label, state = "pending") {
+        if (!controlStatus) return;
+
+        controlStatus.textContent = label;
+        controlStatus.className = `status-badge status-${state}`;
+    }
+
+    function setControlButtonsDisabled(disabled) {
+        [
+            automaticModeButton,
+            manualModeButton,
+            heaterOnButton,
+            heaterOffButton
+        ].forEach(button => {
+            if (button) button.disabled = disabled;
+        });
+    }
+
+    function updateControlUI(data) {
+        const control = data.control;
+
+        if (!control) {
+            setControlStatus("Control state unavailable", "error");
+            if (controlAcknowledgement) {
+                controlAcknowledgement.textContent = "Unable to read control state";
+            }
+            setControlButtonsDisabled(true);
+            return;
+        }
+
+        const connected = data.controller_status === "connected";
+        const sensorHealthy = data.sensor_status === "ok";
+        const mode = control.mode || "automatic";
+        const manualCommand = control.manual_command || "off";
+        const busy = controlRequestInProgress;
+
+        if (!connected) {
+            setControlStatus("Controller Offline", "pending");
+        } else if (control.acknowledged) {
+            setControlStatus("Command Received", "success");
+        } else {
+            setControlStatus("Awaiting ESP32", "pending");
+        }
+
+        if (controlAcknowledgement) {
+            if (!connected) {
+                controlAcknowledgement.textContent = "Controller offline";
+            } else if (control.acknowledged) {
+                controlAcknowledgement.textContent = "Received by ESP32 (simulation only)";
+            } else {
+                controlAcknowledgement.textContent = "Pending acknowledgement";
+            }
+        }
+
+        if (controlVersionLabel) {
+            controlVersionLabel.textContent =
+                `Command version ${control.version} · ` +
+                `Last acknowledged version ${control.acknowledged_version}`;
+        }
+
+        if (automaticModeButton) {
+            automaticModeButton.setAttribute(
+                "aria-pressed",
+                mode === "automatic" ? "true" : "false"
+            );
+            automaticModeButton.disabled = !connected || busy;
+        }
+
+        if (manualModeButton) {
+            manualModeButton.setAttribute(
+                "aria-pressed",
+                mode === "manual" ? "true" : "false"
+            );
+            manualModeButton.disabled = !connected || busy;
+        }
+
+        if (manualControls) {
+            manualControls.hidden = mode !== "manual";
+        }
+
+        if (heaterOnButton) {
+            heaterOnButton.setAttribute(
+                "aria-pressed",
+                mode === "manual" && manualCommand === "on" ? "true" : "false"
+            );
+            heaterOnButton.disabled =
+                !connected || !sensorHealthy || mode !== "manual" || busy;
+        }
+
+        if (heaterOffButton) {
+            heaterOffButton.setAttribute(
+                "aria-pressed",
+                mode === "manual" && manualCommand === "off" ? "true" : "false"
+            );
+            heaterOffButton.disabled =
+                !connected || mode !== "manual" || busy;
+        }
+    }
+
+    async function loadControlState() {
+        if (controlStateRequestInProgress || panel.hidden) return;
+
+        controlStateRequestInProgress = true;
+
+        try {
+            const response = await fetch("/api/controller/control", {
+                method: "GET",
+                headers: { "Accept": "application/json" },
+                cache: "no-store"
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "Unable to retrieve heater control state."
+                );
+            }
+
+            updateControlUI(data);
+
+        } catch (error) {
+            console.error("Heater control state error:", error);
+            setControlStatus("Control API Unavailable", "error");
+
+            if (controlAcknowledgement) {
+                controlAcknowledgement.textContent = "Unable to contact controller API";
+            }
+
+            setControlButtonsDisabled(true);
+
+        } finally {
+            controlStateRequestInProgress = false;
+        }
+    }
+
+    async function sendControlRequest(mode, manualCommand = "off") {
+        if (controlRequestInProgress) return;
+
+        controlRequestInProgress = true;
+        setControlButtonsDisabled(true);
+        setControlStatus("Sending Request", "pending");
+
+        try {
+            const response = await fetch("/api/controller/control", {
+                method: "POST",
+                headers: {
+                    "Accept": "application/json",
+                    "Content-Type": "application/json"
+                },
+                credentials: "same-origin",
+                body: JSON.stringify({
+                    mode,
+                    manual_command: manualCommand
+                })
+            });
+
+            const data = await response.json();
+
+            if (!response.ok || !data.success) {
+                throw new Error(
+                    data.message || "Unable to update heater control."
+                );
+            }
+
+            showFeedback(
+                data.message || "Control request saved. Waiting for ESP32 to receive it.",
+                "success"
+            );
+
+        } catch (error) {
+            console.error("Heater control request error:", error);
+            showFeedback(
+                error.message || "Unable to send heater control request.",
+                "error"
+            );
+
+        } finally {
+            controlRequestInProgress = false;
+            await loadControlState();
+        }
     }
 
     function createSvgElement(name, attributes = {}) {
@@ -540,7 +742,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         await Promise.all([
             loadControllerStatus(true),
-            loadHistory()
+            loadHistory(),
+            loadControlState()
         ]);
 
         if (refreshButton) {
@@ -556,11 +759,33 @@ document.addEventListener("DOMContentLoaded", () => {
             window.setTimeout(() => {
                 loadControllerStatus();
                 loadHistory();
+                loadControlState();
             }, 0);
         });
     });
 
     refreshButton?.addEventListener("click", refreshAll);
+
+    if (!panel.hidden) {
+        loadControlState();
+    }
+
+    automaticModeButton?.addEventListener("click", () => {
+        sendControlRequest("automatic", "off");
+    });
+
+    manualModeButton?.addEventListener("click", () => {
+        // Entering manual mode always starts with the software request OFF.
+        sendControlRequest("manual", "off");
+    });
+
+    heaterOnButton?.addEventListener("click", () => {
+        sendControlRequest("manual", "on");
+    });
+
+    heaterOffButton?.addEventListener("click", () => {
+        sendControlRequest("manual", "off");
+    });
 
     window.setInterval(() => {
         if (!panel.hidden) {
@@ -573,4 +798,10 @@ document.addEventListener("DOMContentLoaded", () => {
             loadHistory();
         }
     }, historyRefreshInterval);
+
+    window.setInterval(() => {
+        if (!panel.hidden) {
+            loadControlState();
+        }
+    }, controlPollInterval);
 });

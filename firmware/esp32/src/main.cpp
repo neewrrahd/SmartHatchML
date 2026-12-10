@@ -5,6 +5,7 @@
 #include <HTTPClient.h>
 #include <Adafruit_SHT4x.h>
 #include <math.h>
+#include <ArduinoJson.h>
 #include "heater_controller.h"
 
 #include "secrets.h"
@@ -27,22 +28,38 @@
 
 // ==========================================================
 // SMARTHATCHML ESP32 CONTROLLER
-// FIRMWARE VERSION 0.4.0-dev
+// FIRMWARE VERSION 0.7.0-dev
 // SHT45 + WIFI + HTTP TELEMETRY + HEATER SIMULATION
 // ==========================================================
 
 // FIRMWARE INFORMATION
 
-const char* FIRMWARE_VERSION = "0.4.0-dev";
+const char* FIRMWARE_VERSION = "0.7.0-dev";
 const char* DEVICE_ID = "SMARTHATCH_ESP32_001";
 
 // ==========================================================
 // HEATER CONTROL CONFIGURATION
 // ==========================================================
 
-// Simulation is deliberately locked ON for this development build.
-// No relay GPIO is configured or written by this firmware.
+// Thermostat evaluation remains enabled. Physical output defaults locked OFF.
 const bool HEATER_SIMULATION_MODE = true;
+// Direct active-LOW relay module.
+// GPIO26 LOW = relay ON.
+// GPIO26 HIGH = relay OFF.
+// Bench test only: relay contacts must remain disconnected.
+
+#ifndef SMARTHATCH_RELAY_BENCH_TEST
+#define SMARTHATCH_RELAY_BENCH_TEST 0
+#endif
+
+const bool RELAY_BENCH_ENABLED = SMARTHATCH_RELAY_BENCH_TEST == 1;
+const uint8_t RELAY_GPIO = 26;
+
+void writeBenchRelay(bool on) {
+    if (RELAY_BENCH_ENABLED) {
+        digitalWrite(RELAY_GPIO, on ? LOW : HIGH);
+    }
+}
 
 // Initial operating mode requested for development.
 const bool HEATER_AUTOMATIC_MODE = true;
@@ -63,7 +80,10 @@ const unsigned long SENSOR_STALE_TIMEOUT_MS = 6000UL;
 // Independent maximum safe temperature has not yet been approved.
 // Zero deliberately disables this additional cutoff in simulation.
 // A validated limit MUST be configured before physical relay operation.
-const float HEATER_MAX_SAFE_TEMPERATURE_C = 38.0f;
+const float HEATER_MAX_SAFE_TEMPERATURE_C = 39.0f;
+const float MIN_MANUAL_TARGET_C = 30.0f;
+const float MAX_MANUAL_TARGET_C = 38.0f;
+float activeTargetC = HEATER_TARGET_TEMPERATURE_C;
 
 // Physical heater feedback remains unknown until relay feedback hardware
 // is installed and verified. Do not report the simulated command as actual.
@@ -78,6 +98,20 @@ const SmartHatch::HeaterConfig HEATER_CONFIG = {
 };
 
 // Simulation-only controller state.
+enum class ControllerOperatingMode {
+    Automatic,
+    Manual
+};
+
+ControllerOperatingMode controllerOperatingMode =
+    ControllerOperatingMode::Automatic;
+
+bool manualHeaterCommandOn = false;
+uint32_t controlVersion = 0;
+bool controlCommandReceived = false;
+unsigned long lastControlCommandMillis = 0;
+bool manualLeaseWarningLogged = false;
+
 bool simulatedHeaterCommandOn = false;
 const char* heaterControlStatus = "initializing";
 unsigned long lastSuccessfulSampleMillis = 0;
@@ -93,11 +127,23 @@ unsigned long lastHeaterStatusLog = 0;
 const unsigned long SENSOR_INTERVAL_MS = 2000;
 const unsigned long TELEMETRY_INTERVAL_MS = 5000;
 
+// Dashboard commands are polled independently of environmental telemetry.
+// The 500 ms interval is a target; actual response depends on Wi-Fi/HTTP latency.
+const unsigned long COMMAND_POLL_INTERVAL_MS = 500;
+const unsigned long COMMAND_WARNING_LOG_INTERVAL_MS = 5000;
+const uint16_t COMMAND_CONNECT_TIMEOUT_MS = 350;
+const uint16_t COMMAND_HTTP_TIMEOUT_MS = 500;
+
 const unsigned long WIFI_RETRY_INTERVAL_MS = 10000;
 const unsigned long SENSOR_RETRY_INTERVAL_MS = 5000;
 const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 
 const unsigned long HEATER_STATUS_LOG_INTERVAL_MS = 10000UL;
+
+// Manual requests expire if the Raspberry Pi cannot be reached.
+// The controller then forces its simulated output OFF until a fresh
+// authenticated command is received.
+const unsigned long MANUAL_CONTROL_LEASE_MS = 15000UL;
 
 const uint16_t HTTP_TIMEOUT_MS = 4000;
 
@@ -122,6 +168,8 @@ unsigned long lastSensorRead = 0;
 unsigned long lastSensorAttempt = 0;
 unsigned long lastWiFiAttempt = 0;
 unsigned long lastTelemetryAttempt = 0;
+unsigned long lastCommandPollAttempt = 0;
+unsigned long lastCommandWarningLog = 0;
 
 
 // ==========================================================
@@ -426,15 +474,191 @@ bool readSHT45() {
 
 
 // ==========================================================
+// SERVER CONTROL COMMAND HANDLING
+// ==========================================================
+
+const char* getControllerOperatingModeName() {
+
+    return controllerOperatingMode == ControllerOperatingMode::Automatic
+        ? "automatic"
+        : "manual";
+}
+
+
+bool applyControlCommandFromResponse(
+    const String& response,
+    bool* acknowledgementRequired = nullptr
+) {
+
+    if (acknowledgementRequired != nullptr) {
+        *acknowledgementRequired = false;
+    }
+
+    StaticJsonDocument<2048> document;
+
+    DeserializationError error = deserializeJson(
+        document,
+        response
+    );
+
+    if (error) {
+
+        Serial.print("Control response JSON error: ");
+        Serial.println(error.c_str());
+
+        return false;
+    }
+
+    JsonObject command = document["command"].as<JsonObject>();
+
+    if (command.isNull()) {
+        Serial.println("No heater command was included in the API response.");
+        return false;
+    }
+
+    if (
+        !command.containsKey("version") ||
+        !command.containsKey("mode") ||
+        !command.containsKey("manual_command") ||
+        !command.containsKey("target_temperature_c")
+    ) {
+        Serial.println("Control response is missing required fields.");
+        return false;
+    }
+
+    uint32_t receivedVersion = command["version"] | 0UL;
+
+    const char* receivedMode = command["mode"] | "";
+    const char* receivedManualCommand =
+        command["manual_command"] | "off";
+
+    if (
+        receivedMode == nullptr ||
+        receivedManualCommand == nullptr
+    ) {
+        Serial.println("Control response is missing required fields.");
+        return false;
+    }
+
+    if (!command["version"].is<uint32_t>() || receivedVersion == 0 || receivedVersion < controlVersion) {
+        Serial.println("Ignored an outdated heater control command.");
+        return false;
+    }
+
+    ControllerOperatingMode nextMode;
+
+    if (strcmp(receivedMode, "automatic") == 0) {
+
+        nextMode = ControllerOperatingMode::Automatic;
+
+        if (strcmp(receivedManualCommand, "off") != 0) {
+            Serial.println("Rejected invalid automatic-mode command.");
+            return false;
+        }
+
+    } else if (strcmp(receivedMode, "manual") == 0) {
+
+        nextMode = ControllerOperatingMode::Manual;
+
+        if (
+            strcmp(receivedManualCommand, "on") != 0 &&
+            strcmp(receivedManualCommand, "off") != 0
+        ) {
+            Serial.println("Rejected invalid manual heater command.");
+            return false;
+        }
+
+    } else {
+
+        Serial.println("Rejected unknown controller operating mode.");
+        return false;
+    }
+
+    JsonVariant targetValue = command["target_temperature_c"];
+    if (!targetValue.is<float>() || targetValue.is<bool>()) return false;
+    const float nextTarget = targetValue.as<float>();
+    if (!isfinite(nextTarget) || nextTarget < MIN_MANUAL_TARGET_C ||
+        nextTarget > MAX_MANUAL_TARGET_C ||
+        fabsf(nextTarget * 10.0f - roundf(nextTarget * 10.0f)) > 0.001f ||
+        (nextMode == ControllerOperatingMode::Automatic && nextTarget != HEATER_TARGET_TEMPERATURE_C)) {
+        Serial.println("Rejected invalid thermostat target.");
+        return false;
+    }
+    bool nextManualCommandOn =
+        strcmp(receivedManualCommand, "on") == 0;
+
+    bool changed =
+        receivedVersion != controlVersion ||
+        nextMode != controllerOperatingMode ||
+        nextManualCommandOn != manualHeaterCommandOn ||
+        nextTarget != activeTargetC;
+
+    if (controlCommandReceived && receivedVersion == controlVersion && changed) {
+        Serial.println("Rejected conflicting command with unchanged version.");
+        return false;
+    }
+    if (changed) simulatedHeaterCommandOn = false;
+    activeTargetC = nextTarget;
+    controllerOperatingMode = nextMode;
+    manualHeaterCommandOn = nextManualCommandOn;
+    controlVersion = receivedVersion;
+
+    // Every successful poll renews the manual lease. If the Pi becomes
+    // unreachable, the lease expires and the simulation fails safe to OFF.
+    controlCommandReceived = true;
+    lastControlCommandMillis = millis();
+    manualLeaseWarningLogged = false;
+
+    // Ask the server to record an acknowledgement only when it has not
+    // already acknowledged this exact command for this controller.
+    if (acknowledgementRequired != nullptr) {
+        bool serverAcknowledged = command["acknowledged"] | false;
+        const char* acknowledgedDeviceId =
+            command["acknowledged_device_id"] | "";
+
+        *acknowledgementRequired = (
+            changed || !serverAcknowledged ||
+            acknowledgedDeviceId == nullptr ||
+            strcmp(acknowledgedDeviceId, DEVICE_ID) != 0
+        );
+    }
+
+    if (changed) {
+
+        Serial.println();
+        Serial.println("========== REMOTE HEATER CONTROL ==========");
+
+        Serial.print("Control Version: ");
+        Serial.println(controlVersion);
+
+        Serial.print("Operating Mode: ");
+        Serial.println(getControllerOperatingModeName());
+
+        Serial.print("Manual Request: ");
+        Serial.println(manualHeaterCommandOn ? "ENABLED" : "DISABLED");
+        Serial.print("Active target: "); Serial.println(activeTargetC, 1);
+        Serial.println(RELAY_BENCH_ENABLED ? "Relay bench output enabled; NO LOAD" : "Physical Relay: DISABLED");
+
+        Serial.println("===========================================");
+    }
+
+    return true;
+}
+
+// ==========================================================
 // HEATER CONTROL - SIMULATION ONLY
 // ==========================================================
 
 float getHeaterLowerThresholdC() {
-    return SmartHatch::getLowerThreshold(HEATER_CONFIG);
+    SmartHatch::HeaterConfig config = HEATER_CONFIG;
+    config.targetTemperatureC = activeTargetC;
+    return SmartHatch::getLowerThreshold(config);
 }
 
 float getHeaterUpperThresholdC() {
-    return SmartHatch::getUpperThreshold(HEATER_CONFIG);
+    SmartHatch::HeaterConfig config = HEATER_CONFIG;
+    config.targetTemperatureC = activeTargetC;
+    return SmartHatch::getUpperThreshold(config);
 }
 
 
@@ -466,18 +690,36 @@ void printHeaterSimulationStatus(unsigned long currentMillis) {
     Serial.println("================================");
     Serial.println("HEATER CONTROL - SIMULATION");
 
-    Serial.println(
-        HEATER_AUTOMATIC_MODE
-        ? "Operating Mode: AUTOMATIC"
-        : "Operating Mode: DISABLED"
-    );
+    Serial.print("Requested Operating Mode: ");
+    Serial.println(getControllerOperatingModeName());
+
+    if (controllerOperatingMode == ControllerOperatingMode::Manual) {
+
+        if (
+            !controlCommandReceived ||
+            currentMillis - lastControlCommandMillis >
+                MANUAL_CONTROL_LEASE_MS
+        ) {
+            Serial.println(
+                "Manual Command Lease: EXPIRED - FAIL-SAFE OFF"
+            );
+        } else {
+            Serial.println("Manual Command Lease: VALID");
+        }
+
+    } else {
+        Serial.println("Manual Command Lease: NOT APPLICABLE");
+    }
+
+    Serial.print("Control Version: ");
+    Serial.println(controlVersion);
 
     Serial.print("Control Status: ");
     Serial.println(heaterControlStatus);
 
     Serial.print("Target Temperature: ");
-    Serial.print(HEATER_TARGET_TEMPERATURE_C, 2);
-    Serial.println(" C (temporary test value)");
+    Serial.print(activeTargetC, 2);
+    Serial.println(" C (development setpoint)");
 
     Serial.print("Hysteresis: ");
     Serial.print(HEATER_HYSTERESIS_C, 2);
@@ -506,7 +748,7 @@ void printHeaterSimulationStatus(unsigned long currentMillis) {
         : "OFF"
     );
 
-    Serial.println("Physical Relay Output: DISABLED");
+    Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay Output: BENCH ONLY (NO LOAD)" : "Physical Relay Output: DISABLED");
     Serial.println("Actual Heater Feedback: UNKNOWN");
 
     if (HEATER_MAX_SAFE_TEMPERATURE_C <= 0.0f) {
@@ -521,15 +763,46 @@ void printHeaterSimulationStatus(unsigned long currentMillis) {
 
 void updateHeaterController(unsigned long currentMillis) {
 
+    bool manualLeaseValid = true;
+
+    if (controllerOperatingMode == ControllerOperatingMode::Manual) {
+
+        manualLeaseValid = (
+            controlCommandReceived &&
+            currentMillis - lastControlCommandMillis <=
+                MANUAL_CONTROL_LEASE_MS
+        );
+
+        if (!manualLeaseValid && !manualLeaseWarningLogged) {
+
+            Serial.println();
+            Serial.println(
+                "WARNING: Manual control lease expired. "
+                "Simulated heater request forced OFF."
+            );
+
+            manualLeaseWarningLogged = true;
+        }
+    }
+
+    SmartHatch::HeaterConfig activeConfig = HEATER_CONFIG;
+    activeConfig.targetTemperatureC = activeTargetC;
+
+    activeConfig.automaticMode =
+        controllerOperatingMode == ControllerOperatingMode::Automatic;
+
     SmartHatch::HeaterInput input = {
         lastTemperature,
         hasFreshValidSensorReading(currentMillis),
-        simulatedHeaterCommandOn
+        simulatedHeaterCommandOn,
+        controllerOperatingMode == ControllerOperatingMode::Manual &&
+            manualLeaseValid,
+        manualHeaterCommandOn
     };
 
     SmartHatch::HeaterResult result =
         SmartHatch::evaluateHeater(
-            HEATER_CONFIG,
+            activeConfig,
             input
         );
 
@@ -544,11 +817,27 @@ void updateHeaterController(unsigned long currentMillis) {
 
     simulatedHeaterCommandOn = result.commandOn;
     heaterControlStatus = nextStatus;
+    // Bench output requires a valid current server command in BOTH modes.
+    const bool freshCommand = controlCommandReceived &&
+        currentMillis - lastControlCommandMillis <= MANUAL_CONTROL_LEASE_MS &&
+        WiFi.status() == WL_CONNECTED;
+    const bool benchRequest = RELAY_BENCH_ENABLED && result.commandOn && freshCommand &&
+                              hasFreshValidSensorReading(currentMillis);
+    writeBenchRelay(benchRequest);
+    static bool previousBenchRequest = false;
+    if (benchRequest != previousBenchRequest) {
+        Serial.print("GPIO26 bench output command: ");
+        Serial.println(benchRequest ? "LOW / relay requested ON" : "HIGH / relay requested OFF");
+        previousBenchRequest = benchRequest;
+    }
 
     if (commandChanged || statusChanged) {
 
         Serial.println();
         Serial.println("========== HEATER CONTROL UPDATE ==========");
+
+        Serial.print("Operating Mode: ");
+        Serial.println(getControllerOperatingModeName());
 
         Serial.print("Control Status: ");
         Serial.println(heaterControlStatus);
@@ -559,7 +848,8 @@ void updateHeaterController(unsigned long currentMillis) {
             simulatedHeaterCommandOn ? "ON" : "OFF"
         );
 
-        Serial.println("Physical Relay: DISABLED");
+        Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay: BENCH ONLY (NO LOAD)" : "Physical Relay: DISABLED");
+        Serial.println("Actual Heater Feedback: UNKNOWN");
 
         Serial.println("===========================================");
     }
@@ -576,7 +866,7 @@ String createTelemetryPayload() {
 
     String payload;
 
-    payload.reserve(256);
+    payload.reserve(384);
 
     payload += "{";
 
@@ -622,6 +912,18 @@ String createTelemetryPayload() {
     payload += "\"heater_command\":\"";
     payload += simulatedHeaterCommandOn ? "on" : "off";
     payload += "\",";
+    payload += "\"control_version\":";
+    payload += String(controlVersion);
+    payload += ",";
+    payload += "\"control_mode\":\"";
+    payload += getControllerOperatingModeName();
+    payload += "\",";
+    payload += "\"manual_command\":\"";
+    payload += manualHeaterCommandOn ? "on" : "off";
+    payload += "\",";
+    payload += "\"target_temperature_c\":";
+    payload += String(activeTargetC, 1);
+    payload += ",";
     payload += "\"heater_state\":\"";
     payload += HEATER_STATE;
     payload += "\",";
@@ -732,6 +1034,10 @@ bool sendTelemetry() {
 
         if (httpCode == 201) {
 
+            if (response.length() > 0) {
+                applyControlCommandFromResponse(response);
+            }
+
             Serial.println(
                 "SUCCESS: Telemetry saved to Raspberry Pi."
             );
@@ -767,11 +1073,217 @@ bool sendTelemetry() {
 
 
 // ==========================================================
+// INDEPENDENT DASHBOARD COMMAND POLLING
+// ==========================================================
+
+void logCommandCommunicationWarning(const String& message) {
+
+    unsigned long currentMillis = millis();
+
+    if (
+        currentMillis - lastCommandWarningLog >=
+        COMMAND_WARNING_LOG_INTERVAL_MS
+    ) {
+        lastCommandWarningLog = currentMillis;
+        Serial.print("WARNING: ");
+        Serial.println(message);
+    }
+}
+
+
+String getControllerCommandUrl() {
+
+    String url = String(CONTROLLER_API_URL);
+
+    while (url.endsWith("/")) {
+        url.remove(url.length() - 1);
+    }
+
+    const String telemetrySuffix = "/telemetry";
+
+    if (!url.endsWith(telemetrySuffix)) {
+        return String();
+    }
+
+    url.remove(url.length() - telemetrySuffix.length());
+    url += "/command";
+
+    return url;
+}
+
+
+bool sendControllerCommandAcknowledgement() {
+
+    if (WiFi.status() != WL_CONNECTED) {
+        return false;
+    }
+
+    String commandUrl = getControllerCommandUrl();
+
+    if (commandUrl.length() == 0) {
+        logCommandCommunicationWarning(
+            "Telemetry URL must end with /telemetry to derive command URL."
+        );
+        return false;
+    }
+
+    String acknowledgementUrl = commandUrl + "/ack";
+
+    WiFiClient client;
+    HTTPClient http;
+
+    http.setConnectTimeout(COMMAND_CONNECT_TIMEOUT_MS);
+    http.setTimeout(COMMAND_HTTP_TIMEOUT_MS);
+
+    if (!http.begin(client, acknowledgementUrl)) {
+        logCommandCommunicationWarning(
+            "Command acknowledgement HTTP initialization failed."
+        );
+        return false;
+    }
+
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader(
+        "Authorization",
+        String("Bearer ") + CONTROLLER_API_TOKEN
+    );
+
+    String payload;
+    payload.reserve(192);
+    payload += "{\"device_id\":\"";
+    payload += DEVICE_ID;
+    payload += "\",\"control_version\":";
+    payload += String(controlVersion);
+    payload += ",\"control_mode\":\"";
+    payload += getControllerOperatingModeName();
+    payload += "\",\"manual_command\":\"";
+    payload += manualHeaterCommandOn ? "on" : "off";
+    payload += "\",\"target_temperature_c\":";
+    payload += String(activeTargetC, 1);
+    payload += "}";
+
+    int httpCode = http.POST(payload);
+
+    // The API returns HTTP 200 only after a matching acknowledgement
+    // has been committed. Avoid parsing the larger diagnostic response.
+    bool acknowledged = (httpCode == 200);
+
+    if (acknowledged) {
+        Serial.print("Dashboard command acknowledged. Version: ");
+        Serial.println(controlVersion);
+    } else if (httpCode > 0) {
+        logCommandCommunicationWarning(
+            String("Command acknowledgement not accepted. HTTP: ") +
+            String(httpCode)
+        );
+    } else {
+        logCommandCommunicationWarning(
+            String("Command acknowledgement request failed: ") +
+            http.errorToString(httpCode)
+        );
+    }
+
+    http.end();
+    return acknowledged;
+}
+
+
+bool pollControllerCommand() {
+
+    if (WiFi.status() != WL_CONNECTED) {
+        return false;
+    }
+
+    if (
+        strlen(CONTROLLER_API_TOKEN) != 64 ||
+        strlen(CONTROLLER_API_URL) == 0
+    ) {
+        return false;
+    }
+
+    String commandUrl = getControllerCommandUrl();
+
+    if (commandUrl.length() == 0) {
+        logCommandCommunicationWarning(
+            "Unable to derive command polling URL from telemetry URL."
+        );
+        return false;
+    }
+
+    WiFiClient client;
+    HTTPClient http;
+
+    http.setConnectTimeout(COMMAND_CONNECT_TIMEOUT_MS);
+    http.setTimeout(COMMAND_HTTP_TIMEOUT_MS);
+
+    if (!http.begin(client, commandUrl)) {
+        logCommandCommunicationWarning(
+            "Command polling HTTP initialization failed."
+        );
+        return false;
+    }
+
+    http.addHeader(
+        "Authorization",
+        String("Bearer ") + CONTROLLER_API_TOKEN
+    );
+    http.addHeader("Cache-Control", "no-cache");
+
+    int httpCode = http.GET();
+    bool commandAccepted = false;
+    bool acknowledgementRequired = false;
+
+    if (httpCode == 200) {
+
+        String response = http.getString();
+
+        commandAccepted = applyControlCommandFromResponse(
+            response,
+            &acknowledgementRequired
+        );
+
+        if (commandAccepted) {
+
+            // Evaluate the newly received request before acknowledging it.
+            // Default build remains simulation-only; optional output is bench-only.
+            updateHeaterController(millis());
+        }
+
+    } else if (httpCode > 0) {
+
+        logCommandCommunicationWarning(
+            String("Command polling HTTP response: ") + String(httpCode)
+        );
+
+    } else {
+
+        logCommandCommunicationWarning(
+            String("Command polling request failed: ") +
+            http.errorToString(httpCode)
+        );
+    }
+
+    // Release the GET connection before opening the acknowledgement request.
+    http.end();
+
+    if (commandAccepted && acknowledgementRequired) {
+        sendControllerCommandAcknowledgement();
+    }
+
+    return commandAccepted;
+}
+
+// ==========================================================
 // SETUP
 // ==========================================================
 
 void setup() {
 
+    if (RELAY_BENCH_ENABLED) {
+        digitalWrite(RELAY_GPIO, HIGH);
+        pinMode(RELAY_GPIO, OUTPUT);
+        writeBenchRelay(false);
+    }
     Serial.begin(115200);
 
     delay(1500);
@@ -790,11 +1302,19 @@ void setup() {
 
     Serial.println("Mode: DEVELOPMENT");
 
-    Serial.println("Functions: SHT45 + WIFI + HTTP + HEATER SIMULATION");
+    Serial.println(
+        "Functions: SHT45 + WIFI + TELEMETRY + INDEPENDENT COMMAND POLLING"
+    );
 
-    Serial.println("Heater Mode: AUTOMATIC");
+    Serial.print("Command Poll Target: ");
+    Serial.print(COMMAND_POLL_INTERVAL_MS);
+    Serial.println(" ms");
+
+    Serial.println("Initial Heater Mode: AUTOMATIC");
+    Serial.println("Remote Dashboard Control: ENABLED");
     Serial.println("Heater Simulation: ENABLED");
-    Serial.println("Physical Relay Output: DISABLED");
+    Serial.println("Manual Command Lease: 15 seconds");
+    Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay Output: BENCH ONLY (NO LOAD)" : "Physical Relay Output: DISABLED");
     Serial.println("Actual Heater Feedback: UNKNOWN");
 
     Serial.print("Temporary Simulation Target: ");
@@ -836,6 +1356,8 @@ void setup() {
     lastSensorRead = millis() - SENSOR_INTERVAL_MS;
 
     lastTelemetryAttempt = millis() - TELEMETRY_INTERVAL_MS;
+    lastCommandPollAttempt = millis() - COMMAND_POLL_INTERVAL_MS;
+    lastCommandWarningLog = millis() - COMMAND_WARNING_LOG_INTERVAL_MS;
 }
 
 
@@ -847,8 +1369,8 @@ void loop() {
 
     unsigned long currentMillis = millis();
 
-    // Maintain WiFi connection.
-
+    // Maintain WiFi connection; remove bench output immediately on disconnect.
+    if (WiFi.status() != WL_CONNECTED) writeBenchRelay(false);
     maintainWiFiConnection();
 
     // Retry SHT45 initialization.
@@ -884,8 +1406,22 @@ void loop() {
     }
 
     // Update local heater logic independently of Wi-Fi availability.
-    // This build only calculates a simulated request; it never drives GPIO.
+    // Default build calculates a simulated request; optional output is bench-only.
     updateHeaterController(millis());
+
+    // Poll dashboard commands independently of the 5-second telemetry cycle.
+    // HTTP timeouts are deliberately short so sensor/control work can resume.
+    if (
+        currentMillis - lastCommandPollAttempt >=
+        COMMAND_POLL_INTERVAL_MS
+    ) {
+
+        lastCommandPollAttempt = currentMillis;
+        pollControllerCommand();
+
+        // Re-evaluate immediately after the network request returns.
+        updateHeaterController(millis());
+    }
 
     // Periodic HTTP telemetry.
 

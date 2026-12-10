@@ -1,0 +1,15 @@
+STATIC VALIDATION REPORT
+
+PASS: Python syntax compilation for 32 Python files.
+PASS: JavaScript syntax check (Node.js --check).
+PASS: All static element ID lookups in environment.js exist in templates/index.html.
+PASS: Host C++ compilation of heater_controller.cpp and test_main.cpp with C++11, -Wall, -Wextra, -Werror.
+PASS: Host-executed Unity-compatible heater controller tests: 39 passed.
+PASS: Additional host heater logic assertions: 5 passed.
+PASS: Controller telemetry validation checks: legacy payload, valid control payload, and invalid control payload cases.
+
+NOT RUN IN THIS packaging environment:
+- Full Flask/Pytest backend suite. Flask and Flask-SQLAlchemy are not installed in this environment.
+- PlatformIO ESP32 firmware build and on-device Unity test. PlatformIO is not installed in this environment.
+
+Run the backend and PlatformIO checks on the user's Windows development environment before committing or pushing.

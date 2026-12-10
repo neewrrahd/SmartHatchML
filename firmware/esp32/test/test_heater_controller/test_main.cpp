@@ -6,59 +6,154 @@
 
 using namespace SmartHatch;
 
+
+// ==========================================================
+// DEFAULT TEST CONFIGURATION
+// ==========================================================
+
 static HeaterConfig config = {
     37.50f,
     0.50f,
-    38.00f,
+    39.00f,
     true,
     true
 };
+
+
+// ==========================================================
+// TEST HELPERS
+// ==========================================================
+
+static HeaterResult evaluateWithConfig(
+    const HeaterConfig& testConfig,
+    float temperature,
+    bool previousCommand = false,
+    bool sensorValid = true
+) {
+
+    HeaterInput input = {
+        temperature,
+        sensorValid,
+        previousCommand,
+        false,
+        false
+    };
+
+    return evaluateHeater(testConfig, input);
+}
+
 
 static HeaterResult evaluate(
     float temperature,
     bool previousCommand = false,
     bool sensorValid = true
 ) {
+
+    return evaluateWithConfig(
+        config,
+        temperature,
+        previousCommand,
+        sensorValid
+    );
+}
+
+
+static HeaterResult evaluateManual(
+    float temperature,
+    bool manualCommandOn,
+    bool sensorValid = true
+) {
+
+    HeaterConfig manualConfig = config;
+    manualConfig.automaticMode = false;
+
     HeaterInput input = {
         temperature,
         sensorValid,
-        previousCommand
+        false,
+        true,
+        manualCommandOn
     };
 
-    return evaluateHeater(config, input);
+    return evaluateHeater(manualConfig, input);
 }
 
-// BASIC TEMPERATURE TESTS
+
+// ==========================================================
+// 1. BASIC TEMPERATURE CONTROL
+// ==========================================================
 
 void test_cold_temperature_turns_heater_on() {
+
     HeaterResult result = evaluate(31.00f);
+
     TEST_ASSERT_TRUE(result.commandOn);
 }
+
 
 void test_temperature_below_lower_threshold() {
+
     HeaterResult result = evaluate(37.24f);
+
     TEST_ASSERT_TRUE(result.commandOn);
 }
+
+
+void test_exact_lower_threshold_turns_heater_on() {
+
+    HeaterResult result = evaluate(37.25f);
+
+    TEST_ASSERT_TRUE(result.commandOn);
+}
+
+
+void test_temperature_above_lower_threshold_retains_off() {
+
+    HeaterResult result = evaluate(37.26f, false);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+}
+
 
 void test_temperature_inside_band_retains_on_state() {
+
     HeaterResult result = evaluate(37.50f, true);
+
     TEST_ASSERT_TRUE(result.commandOn);
 }
 
+
 void test_temperature_inside_band_retains_off_state() {
+
     HeaterResult result = evaluate(37.50f, false);
+
     TEST_ASSERT_FALSE(result.commandOn);
 }
+
+
+void test_temperature_below_upper_threshold_retains_on() {
+
+    HeaterResult result = evaluate(37.74f, true);
+
+    TEST_ASSERT_TRUE(result.commandOn);
+}
+
 
 void test_upper_threshold_turns_heater_off() {
+
     HeaterResult result = evaluate(37.75f, true);
+
     TEST_ASSERT_FALSE(result.commandOn);
 }
 
-// MAXIMUM TEMPERATURE TESTS
 
-void test_38_degree_cutoff() {
-    HeaterResult result = evaluate(38.00f, true);
+// ==========================================================
+// 2. MAXIMUM TEMPERATURE PROTECTION
+// ==========================================================
+
+void test_39_degree_cutoff() {
+
+    HeaterResult result = evaluate(39.00f, true);
 
     TEST_ASSERT_FALSE(result.commandOn);
 
@@ -67,9 +162,23 @@ void test_38_degree_cutoff() {
         static_cast<int>(result.status)
     );
 }
+
+
+void test_temperature_just_below_cutoff_is_not_overtemperature() {
+    HeaterResult result = evaluate(38.99f, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::AutomaticSimulation),
+        static_cast<int>(result.status)
+    );
+}
+
 
 void test_temperature_above_cutoff() {
-    HeaterResult result = evaluate(38.50f, true);
+
+    HeaterResult result = evaluate(39.01f, true);
 
     TEST_ASSERT_FALSE(result.commandOn);
 
@@ -79,9 +188,13 @@ void test_temperature_above_cutoff() {
     );
 }
 
-// SENSOR VALIDATION TESTS
+
+// ==========================================================
+// 3. SENSOR VALIDATION
+// ==========================================================
 
 void test_invalid_sensor_forces_heater_off() {
+
     HeaterResult result = evaluate(31.00f, true, false);
 
     TEST_ASSERT_FALSE(result.commandOn);
@@ -92,7 +205,9 @@ void test_invalid_sensor_forces_heater_off() {
     );
 }
 
+
 void test_nan_temperature_forces_heater_off() {
+
     HeaterResult result = evaluate(NAN, true, true);
 
     TEST_ASSERT_FALSE(result.commandOn);
@@ -103,15 +218,68 @@ void test_nan_temperature_forces_heater_off() {
     );
 }
 
-// OPERATING MODE TESTS
+
+void test_infinite_temperature_forces_heater_off() {
+
+    HeaterResult result = evaluate(INFINITY, true, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::SensorUnavailable),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_temperature_below_sensor_range_is_rejected() {
+
+    HeaterResult result = evaluate(-40.01f, true, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::SensorUnavailable),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_temperature_above_sensor_range_is_rejected() {
+
+    HeaterResult result = evaluate(125.01f, true, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::SensorUnavailable),
+        static_cast<int>(result.status)
+    );
+}
+
+
+// ==========================================================
+// 4. OPERATING MODE TESTS
+// ==========================================================
 
 void test_disabled_automatic_mode() {
+
     HeaterConfig disabledConfig = config;
+
     disabledConfig.automaticMode = false;
 
-    HeaterInput input = {31.00f, true, true};
+    HeaterInput input = {
+        31.00f,
+        true,
+        true,
+        false,
+        false
+    };
 
-    HeaterResult result = evaluateHeater(disabledConfig, input);
+    HeaterResult result = evaluateHeater(
+        disabledConfig,
+        input
+    );
 
     TEST_ASSERT_FALSE(result.commandOn);
 
@@ -121,13 +289,25 @@ void test_disabled_automatic_mode() {
     );
 }
 
+
 void test_simulation_disabled() {
+
     HeaterConfig disabledConfig = config;
+
     disabledConfig.simulationEnabled = false;
 
-    HeaterInput input = {31.00f, true, false};
+    HeaterInput input = {
+        31.00f,
+        true,
+        false,
+        false,
+        false
+    };
 
-    HeaterResult result = evaluateHeater(disabledConfig, input);
+    HeaterResult result = evaluateHeater(
+        disabledConfig,
+        input
+    );
 
     TEST_ASSERT_FALSE(result.commandOn);
 
@@ -137,9 +317,267 @@ void test_simulation_disabled() {
     );
 }
 
-// RECOVERY TEST
 
-void test_heater_can_recover_after_overtemperature() {
+// ==========================================================
+// 5. MANUAL MODE TESTS
+// ==========================================================
+
+void test_manual_mode_requests_heater_on() {
+
+    HeaterResult result = evaluateManual(37.25f, true);
+
+    TEST_ASSERT_TRUE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_mode_requests_heater_off() {
+
+    HeaterResult result = evaluateManual(31.00f, false);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_on_is_still_blocked_by_overtemperature() {
+
+    HeaterResult result = evaluateManual(39.00f, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::Overtemperature),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_on_is_blocked_when_sensor_is_invalid() {
+
+    HeaterResult result = evaluateManual(31.00f, true, false);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::SensorUnavailable),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_on_obeys_thermostat_upper_threshold() {
+
+    // Manual enable does not bypass the thermostat.
+    HeaterResult result = evaluateManual(37.90f, true);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_mode_remains_disabled_when_simulation_is_disabled() {
+
+    HeaterConfig disabledConfig = config;
+    disabledConfig.simulationEnabled = false;
+    disabledConfig.automaticMode = false;
+
+    HeaterInput input = {
+        31.00f,
+        true,
+        false,
+        true,
+        true
+    };
+
+    HeaterResult result = evaluateHeater(disabledConfig, input);
+
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::SimulationDisabled),
+        static_cast<int>(result.status)
+    );
+}
+
+
+void test_manual_simulation_status_name() {
+
+    TEST_ASSERT_EQUAL_STRING(
+        "manual_simulation",
+        getStatusName(HeaterStatus::ManualSimulation)
+    );
+}
+
+
+// ==========================================================
+// 6. CONFIGURATION VALIDATION
+// ==========================================================
+
+void test_valid_configuration_is_accepted() {
+
+    TEST_ASSERT_TRUE(isHeaterConfigValid(config));
+}
+
+
+void test_nan_target_temperature_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.targetTemperatureC = NAN;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_infinite_hysteresis_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.hysteresisC = INFINITY;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_negative_hysteresis_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.hysteresisC = -0.50f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_negative_maximum_temperature_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.maximumTemperatureC = -1.0f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_cutoff_equal_to_upper_threshold_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.maximumTemperatureC = 37.75f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_cutoff_below_upper_threshold_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.maximumTemperatureC = 37.70f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_cutoff_above_sensor_range_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.maximumTemperatureC = 130.0f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_upper_threshold_outside_sensor_range_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.targetTemperatureC = 124.90f;
+
+    invalidConfig.hysteresisC = 0.50f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_lower_threshold_outside_sensor_range_is_rejected() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.targetTemperatureC = -39.90f;
+
+    invalidConfig.hysteresisC = 0.50f;
+
+    TEST_ASSERT_FALSE(
+        isHeaterConfigValid(invalidConfig)
+    );
+}
+
+
+void test_invalid_configuration_forces_heater_off() {
+
+    HeaterConfig invalidConfig = config;
+
+    invalidConfig.targetTemperatureC = NAN;
+
+    HeaterResult result = evaluateWithConfig(
+        invalidConfig,
+        31.00f,
+        true
+    );
+
+    TEST_ASSERT_FALSE(result.commandOn);
+
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::ConfigurationInvalid),
+        static_cast<int>(result.status)
+    );
+}
+
+
+// ==========================================================
+// 7. STATUS VALIDATION
+// ==========================================================
+
+void test_configuration_invalid_status_name() {
+
+    TEST_ASSERT_EQUAL_STRING(
+        "configuration_invalid",
+        getStatusName(HeaterStatus::ConfigurationInvalid)
+    );
+}
+
+
+// ==========================================================
+// 8. TEMPERATURE RECOVERY
+// ==========================================================
+
+void test_control_returns_to_automatic_after_temperature_falls() {
+
     HeaterResult result = evaluate(37.00f, false);
 
     TEST_ASSERT_TRUE(result.commandOn);
@@ -150,9 +588,13 @@ void test_heater_can_recover_after_overtemperature() {
     );
 }
 
-// THRESHOLD TESTS
+
+// ==========================================================
+// 9. THRESHOLD CALCULATIONS
+// ==========================================================
 
 void test_lower_threshold_calculation() {
+
     TEST_ASSERT_FLOAT_WITHIN(
         0.001f,
         37.25f,
@@ -160,7 +602,9 @@ void test_lower_threshold_calculation() {
     );
 }
 
+
 void test_upper_threshold_calculation() {
+
     TEST_ASSERT_FLOAT_WITHIN(
         0.001f,
         37.75f,
@@ -168,36 +612,124 @@ void test_upper_threshold_calculation() {
     );
 }
 
+
+// ==========================================================
 // UNITY TEST RUNNER
+// ==========================================================
+
+void test_manual_custom_target_and_39_cutoff() {
+    HeaterConfig manual = {38.0f, 0.5f, 39.0f, true, false};
+    HeaterInput input = {37.75f, true, false, true, true};
+    TEST_ASSERT_TRUE(evaluateHeater(manual, input).commandOn);
+    input.temperatureC = 38.0f;
+    input.previousCommandOn = true;
+    TEST_ASSERT_TRUE(evaluateHeater(manual, input).commandOn);
+    input.previousCommandOn = false;
+    TEST_ASSERT_FALSE(evaluateHeater(manual, input).commandOn);
+    input.temperatureC = 38.25f;
+    input.previousCommandOn = true;
+    TEST_ASSERT_FALSE(evaluateHeater(manual, input).commandOn);
+    input.temperatureC = 39.0f;
+    auto result = evaluateHeater(manual, input);
+    TEST_ASSERT_FALSE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(static_cast<int>(HeaterStatus::Overtemperature), static_cast<int>(result.status));
+    input.temperatureC = 31.0f;
+    input.manualCommandOn = false;
+    TEST_ASSERT_FALSE(evaluateHeater(manual, input).commandOn);
+    input.manualMode = false; // expired lease (automaticMode is false)
+    input.manualCommandOn = true;
+    TEST_ASSERT_FALSE(evaluateHeater(manual, input).commandOn);
+}
 
 void setup() {
+
     delay(2000);
 
     UNITY_BEGIN();
 
+
+    // BASIC TEMPERATURE CONTROL
+
     RUN_TEST(test_cold_temperature_turns_heater_on);
     RUN_TEST(test_temperature_below_lower_threshold);
+    RUN_TEST(test_exact_lower_threshold_turns_heater_on);
+    RUN_TEST(test_temperature_above_lower_threshold_retains_off);
     RUN_TEST(test_temperature_inside_band_retains_on_state);
     RUN_TEST(test_temperature_inside_band_retains_off_state);
+    RUN_TEST(test_temperature_below_upper_threshold_retains_on);
     RUN_TEST(test_upper_threshold_turns_heater_off);
 
-    RUN_TEST(test_38_degree_cutoff);
+
+    // MAXIMUM TEMPERATURE
+
+    RUN_TEST(test_39_degree_cutoff);
+    RUN_TEST(test_temperature_just_below_cutoff_is_not_overtemperature);
     RUN_TEST(test_temperature_above_cutoff);
+
+
+    // SENSOR VALIDATION
 
     RUN_TEST(test_invalid_sensor_forces_heater_off);
     RUN_TEST(test_nan_temperature_forces_heater_off);
+    RUN_TEST(test_infinite_temperature_forces_heater_off);
+    RUN_TEST(test_temperature_below_sensor_range_is_rejected);
+    RUN_TEST(test_temperature_above_sensor_range_is_rejected);
+
+
+    // OPERATING MODES
 
     RUN_TEST(test_disabled_automatic_mode);
     RUN_TEST(test_simulation_disabled);
 
-    RUN_TEST(test_heater_can_recover_after_overtemperature);
+
+    // MANUAL MODE
+
+    RUN_TEST(test_manual_mode_requests_heater_on);
+    RUN_TEST(test_manual_mode_requests_heater_off);
+    RUN_TEST(test_manual_on_is_still_blocked_by_overtemperature);
+    RUN_TEST(test_manual_on_is_blocked_when_sensor_is_invalid);
+    RUN_TEST(test_manual_on_obeys_thermostat_upper_threshold);
+    RUN_TEST(test_manual_custom_target_and_39_cutoff);
+    RUN_TEST(test_manual_mode_remains_disabled_when_simulation_is_disabled);
+    RUN_TEST(test_manual_simulation_status_name);
+
+
+    // CONFIGURATION VALIDATION
+
+    RUN_TEST(test_valid_configuration_is_accepted);
+    RUN_TEST(test_nan_target_temperature_is_rejected);
+    RUN_TEST(test_infinite_hysteresis_is_rejected);
+    RUN_TEST(test_negative_hysteresis_is_rejected);
+    RUN_TEST(test_negative_maximum_temperature_is_rejected);
+    RUN_TEST(test_cutoff_equal_to_upper_threshold_is_rejected);
+    RUN_TEST(test_cutoff_below_upper_threshold_is_rejected);
+    RUN_TEST(test_cutoff_above_sensor_range_is_rejected);
+    RUN_TEST(test_upper_threshold_outside_sensor_range_is_rejected);
+    RUN_TEST(test_lower_threshold_outside_sensor_range_is_rejected);
+    RUN_TEST(test_invalid_configuration_forces_heater_off);
+
+
+    // STATUS VALIDATION
+
+    RUN_TEST(test_configuration_invalid_status_name);
+
+
+    // RECOVERY
+
+    RUN_TEST(test_control_returns_to_automatic_after_temperature_falls);
+
+
+    // THRESHOLD CALCULATIONS
 
     RUN_TEST(test_lower_threshold_calculation);
     RUN_TEST(test_upper_threshold_calculation);
 
+
     UNITY_END();
 }
 
+
 void loop() {
+
     delay(1000);
 }

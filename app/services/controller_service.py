@@ -1,4 +1,4 @@
-"""ESP32 controller telemetry and status management."""
+"""ESP32 controller telemetry and heater-control management."""
 
 import math
 import re
@@ -6,7 +6,10 @@ import re
 from datetime import datetime, timezone
 
 from database.database import db
-from database.models import ControllerTelemetry
+from database.models import (
+    ControllerTelemetry,
+    ControllerControlState,
+)
 
 
 DEVICE_ID_PATTERN = re.compile(
@@ -29,6 +32,16 @@ VALID_HEATER_COMMANDS = {
     "on",
     "off",
     "unknown",
+}
+
+VALID_CONTROL_MODES = {
+    "automatic",
+    "manual",
+}
+
+VALID_MANUAL_COMMANDS = {
+    "on",
+    "off",
 }
 
 
@@ -121,6 +134,7 @@ def validate_controller_payload(payload):
         raise ValueError(
             "heater_command must be on, off, or unknown."
         )
+
     sensor_status = payload.get("sensor_status")
 
     if not isinstance(sensor_status, str):
@@ -161,7 +175,6 @@ def validate_controller_payload(payload):
                 "Humidity must be between 0 and 100 percent."
             )
 
-
     wifi_rssi = read_optional_integer(
         payload,
         "wifi_rssi_dbm"
@@ -191,6 +204,67 @@ def validate_controller_payload(payload):
         if len(firmware_version) > 32:
             raise ValueError("firmware_version is too long.")
 
+    # These fields are optional for compatibility with older firmware.
+    control_fields = {
+        "control_version",
+        "control_mode",
+        "manual_command",
+    }
+    control_fields_present = any(
+        key in payload for key in control_fields
+    )
+
+    control_version = None
+    control_mode = None
+    manual_command = None
+
+    if control_fields_present:
+
+        if not all(key in payload for key in control_fields):
+            raise ValueError(
+                "control_version, control_mode, and manual_command "
+                "must be provided together."
+            )
+
+        control_version = read_optional_integer(
+            payload,
+            "control_version"
+        )
+
+        if control_version is None or control_version < 0:
+            raise ValueError(
+                "control_version must be a non-negative integer."
+            )
+
+        control_mode = payload.get("control_mode")
+
+        if not isinstance(control_mode, str):
+            raise ValueError("control_mode must be a string.")
+
+        control_mode = control_mode.strip().lower()
+
+        if control_mode not in VALID_CONTROL_MODES:
+            raise ValueError(
+                "control_mode must be automatic or manual."
+            )
+
+        manual_command = payload.get("manual_command")
+
+        if not isinstance(manual_command, str):
+            raise ValueError("manual_command must be a string.")
+
+        manual_command = manual_command.strip().lower()
+
+        if manual_command not in VALID_MANUAL_COMMANDS:
+            raise ValueError(
+                "manual_command must be on or off."
+            )
+
+        if control_mode == "automatic" and manual_command != "off":
+            raise ValueError(
+                "manual_command must be off in automatic mode."
+            )
+
     return {
         "device_id": device_id,
         "temperature_c": temperature,
@@ -201,7 +275,145 @@ def validate_controller_payload(payload):
         "wifi_rssi_dbm": wifi_rssi,
         "uptime_ms": uptime,
         "firmware_version": firmware_version,
+        "control_version": control_version,
+        "control_mode": control_mode,
+        "manual_command": manual_command,
     }
+
+
+# ==========================================
+# HEATER CONTROL STATE
+# ==========================================
+
+def get_controller_control_state():
+
+    state = ControllerControlState.query.filter_by(
+        id=1
+    ).first()
+
+    if state is not None:
+        return state
+
+    state = ControllerControlState(
+        id=1,
+        mode="automatic",
+        manual_command="off",
+        version=1,
+        acknowledged_version=0,
+    )
+
+    db.session.add(state)
+
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        state = ControllerControlState.query.filter_by(
+            id=1
+        ).first()
+
+        if state is None:
+            raise
+
+    return state
+
+
+def serialize_controller_control_state(state):
+
+    if state is None:
+        return None
+
+    acknowledged = (
+        state.acknowledged_version == state.version
+        and state.acknowledged_mode == state.mode
+        and state.acknowledged_manual_command == state.manual_command
+    )
+
+    return {
+        "mode": state.mode,
+        "manual_command": state.manual_command,
+        "version": state.version,
+        "acknowledged_version": state.acknowledged_version,
+        "acknowledged": acknowledged,
+        "delivery_status": "applied" if acknowledged else "pending",
+        "updated_at": normalize_timestamp(state.updated_at),
+        "acknowledged_at": (
+            normalize_timestamp(state.acknowledged_at)
+            if state.acknowledged_at is not None
+            else None
+        ),
+        "acknowledged_device_id": state.acknowledged_device_id,
+    }
+
+
+def update_controller_control_state(mode, manual_command="off"):
+
+    if not isinstance(mode, str):
+        raise ValueError("mode must be a string.")
+
+    mode = mode.strip().lower()
+
+    if mode not in VALID_CONTROL_MODES:
+        raise ValueError("mode must be automatic or manual.")
+
+    if not isinstance(manual_command, str):
+        raise ValueError("manual_command must be a string.")
+
+    manual_command = manual_command.strip().lower()
+
+    if manual_command not in VALID_MANUAL_COMMANDS:
+        raise ValueError("manual_command must be on or off.")
+
+    if mode == "automatic":
+        manual_command = "off"
+
+    state = get_controller_control_state()
+
+    if (
+        state.mode != mode
+        or state.manual_command != manual_command
+    ):
+        state.mode = mode
+        state.manual_command = manual_command
+        state.version += 1
+        state.updated_at = datetime.now(timezone.utc)
+
+        # Keep the previous acknowledgement for diagnostics.
+        # The serializer will report pending because versions differ.
+        db.session.commit()
+
+    return state
+
+
+def acknowledge_controller_control(
+    device_id,
+    control_version,
+    control_mode,
+    manual_command,
+):
+    """Record acknowledgement only when it matches the latest desired state."""
+
+    state = ControllerControlState.query.filter_by(
+        id=1
+    ).first()
+
+    if state is None:
+        return False
+
+    if (
+        control_version != state.version
+        or control_mode != state.mode
+        or manual_command != state.manual_command
+    ):
+        return False
+
+    state.acknowledged_version = control_version
+    state.acknowledged_mode = control_mode
+    state.acknowledged_manual_command = manual_command
+    state.acknowledged_device_id = device_id
+    state.acknowledged_at = datetime.now(timezone.utc)
+
+    return True
 
 
 # ==========================================
@@ -212,10 +424,23 @@ def record_controller_telemetry(payload):
 
     validated = validate_controller_payload(payload)
 
+    control_version = validated.pop("control_version")
+    control_mode = validated.pop("control_mode")
+    manual_command = validated.pop("manual_command")
+
     telemetry = ControllerTelemetry(**validated)
 
     try:
         db.session.add(telemetry)
+
+        if control_version is not None:
+            acknowledge_controller_control(
+                device_id=validated["device_id"],
+                control_version=control_version,
+                control_mode=control_mode,
+                manual_command=manual_command,
+            )
+
         db.session.commit()
 
     except Exception:

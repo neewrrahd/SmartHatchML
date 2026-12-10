@@ -3,6 +3,7 @@
 import logging
 
 from secrets import compare_digest
+from urllib.parse import urlsplit
 
 from flask import (
     Blueprint,
@@ -11,12 +12,19 @@ from flask import (
     request
 )
 
+from database.database import db
+
 from app.services.controller_service import (
+    DEVICE_ID_PATTERN,
+    acknowledge_controller_control,
     record_controller_telemetry,
     get_controller_status,
     get_latest_controller_telemetry,
     get_controller_telemetry_history,
-    serialize_controller_telemetry
+    serialize_controller_telemetry,
+    get_controller_control_state,
+    serialize_controller_control_state,
+    update_controller_control_state,
 )
 
 
@@ -73,6 +81,25 @@ def get_authentication_status():
     )
 
 
+def is_same_origin_dashboard_request():
+
+    origin = request.headers.get("Origin")
+
+    if origin:
+        try:
+            if urlsplit(origin).netloc != request.host:
+                return False
+        except ValueError:
+            return False
+
+    fetch_site = request.headers.get("Sec-Fetch-Site", "").lower()
+
+    if fetch_site == "cross-site":
+        return False
+
+    return True
+
+
 # ==========================================================
 # TELEMETRY RECEIVER
 # ==========================================================
@@ -122,6 +149,12 @@ def receive_telemetry():
 
             "telemetry": serialize_controller_telemetry(
                 telemetry
+            ),
+
+            # The ESP32 receives the latest desired control state in
+            # the same response, avoiding a second HTTP polling request.
+            "command": serialize_controller_control_state(
+                get_controller_control_state()
             )
 
         }), 201
@@ -146,6 +179,179 @@ def receive_telemetry():
             "success": False,
             "message": "Internal telemetry processing error."
 
+        }), 500
+
+
+# ==========================================================
+# ESP32 COMMAND POLLING
+# ==========================================================
+
+@controller_bp.route(
+    "/api/controller/command",
+    methods=["GET"]
+)
+def poll_esp32_controller_command():
+    """Return the latest desired heater-control state to the ESP32."""
+
+    authentication = get_authentication_status()
+
+    if authentication == "not_configured":
+        return jsonify({
+            "success": False,
+            "message": "Controller API authentication is not configured."
+        }), 503
+
+    if authentication != "valid":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized controller request."
+        }), 401
+
+    try:
+        state = get_controller_control_state()
+        response = jsonify({
+            "success": True,
+            "command": serialize_controller_control_state(state),
+        })
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+        response.headers["Pragma"] = "no-cache"
+        return response, 200
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Unable to retrieve ESP32 heater command.")
+        return jsonify({
+            "success": False,
+            "message": "Unable to retrieve the current heater command."
+        }), 500
+
+
+@controller_bp.route(
+    "/api/controller/command/ack",
+    methods=["POST"]
+)
+def acknowledge_esp32_controller_command():
+    """Record that the ESP32 accepted the exact current command version."""
+
+    authentication = get_authentication_status()
+
+    if authentication == "not_configured":
+        return jsonify({
+            "success": False,
+            "message": "Controller API authentication is not configured."
+        }), 503
+
+    if authentication != "valid":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized controller request."
+        }), 401
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "success": False,
+            "message": "A valid JSON object is required."
+        }), 400
+
+    device_id = payload.get("device_id")
+    control_version = payload.get("control_version")
+    control_mode = payload.get("control_mode")
+    manual_command = payload.get("manual_command")
+
+    if not isinstance(device_id, str):
+        return jsonify({
+            "success": False,
+            "message": "device_id must be a string."
+        }), 400
+
+    device_id = device_id.strip()
+
+    if not DEVICE_ID_PATTERN.fullmatch(device_id):
+        return jsonify({
+            "success": False,
+            "message": "Invalid device_id."
+        }), 400
+
+    if (
+        isinstance(control_version, bool)
+        or not isinstance(control_version, int)
+        or control_version < 0
+    ):
+        return jsonify({
+            "success": False,
+            "message": "control_version must be a non-negative integer."
+        }), 400
+
+    if not isinstance(control_mode, str):
+        return jsonify({
+            "success": False,
+            "message": "control_mode must be a string."
+        }), 400
+
+    control_mode = control_mode.strip().lower()
+
+    if control_mode not in {"automatic", "manual"}:
+        return jsonify({
+            "success": False,
+            "message": "control_mode must be automatic or manual."
+        }), 400
+
+    if not isinstance(manual_command, str):
+        return jsonify({
+            "success": False,
+            "message": "manual_command must be a string."
+        }), 400
+
+    manual_command = manual_command.strip().lower()
+
+    if manual_command not in {"on", "off"}:
+        return jsonify({
+            "success": False,
+            "message": "manual_command must be on or off."
+        }), 400
+
+    if control_mode == "automatic" and manual_command != "off":
+        return jsonify({
+            "success": False,
+            "message": "manual_command must be off in automatic mode."
+        }), 400
+
+    try:
+        acknowledged = acknowledge_controller_control(
+            device_id=device_id,
+            control_version=control_version,
+            control_mode=control_mode,
+            manual_command=manual_command,
+        )
+
+        if not acknowledged:
+            db.session.rollback()
+            current_state = get_controller_control_state()
+            return jsonify({
+                "success": False,
+                "acknowledged": False,
+                "message": "The command is outdated or no longer matches the current desired state.",
+                "control": serialize_controller_control_state(current_state),
+            }), 409
+
+        db.session.commit()
+        state = get_controller_control_state()
+
+        return jsonify({
+            "success": True,
+            "acknowledged": True,
+            "message": "ESP32 command acknowledgement recorded.",
+            "control": serialize_controller_control_state(state),
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Unable to record ESP32 heater command acknowledgement.")
+        return jsonify({
+            "success": False,
+            "message": "Unable to record heater command acknowledgement."
         }), 500
 
 
@@ -234,3 +440,112 @@ def controller_telemetry_history():
             for reading in readings
         ]
     }), 200
+
+
+# ==========================================================
+# DASHBOARD HEATER CONTROL
+# ==========================================================
+
+@controller_bp.route(
+    "/api/controller/control",
+    methods=["GET"]
+)
+def controller_control_state():
+
+    state = get_controller_control_state()
+
+    controller_status = get_controller_status(
+        stale_seconds=current_app.config.get(
+            "CONTROLLER_STALE_SECONDS",
+            20
+        )
+    )
+
+    return jsonify({
+        "success": True,
+        "control": serialize_controller_control_state(state),
+        "controller_status": controller_status["controller_status"],
+        "sensor_status": controller_status["sensor_status"],
+    }), 200
+
+
+@controller_bp.route(
+    "/api/controller/control",
+    methods=["POST"]
+)
+def update_dashboard_heater_control():
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return jsonify({
+            "success": False,
+            "message": "A valid JSON object is required."
+        }), 400
+
+    if not is_same_origin_dashboard_request():
+        return jsonify({
+            "success": False,
+            "message": "Cross-origin heater control requests are not allowed."
+        }), 403
+
+    mode = payload.get("mode")
+    manual_command = payload.get("manual_command")
+
+    if (
+        isinstance(mode, str)
+        and mode.strip().lower() == "automatic"
+        and manual_command is None
+    ):
+        manual_command = "off"
+
+    controller_status = get_controller_status(
+        stale_seconds=current_app.config.get(
+            "CONTROLLER_STALE_SECONDS",
+            20
+        )
+    )
+
+    if controller_status["controller_status"] != "connected":
+        return jsonify({
+            "success": False,
+            "message": (
+                "The ESP32 controller is not connected. "
+                "Reconnect the controller before changing heater controls."
+            )
+        }), 409
+
+    if (
+        isinstance(mode, str)
+        and mode.strip().lower() == "manual"
+        and isinstance(manual_command, str)
+        and manual_command.strip().lower() == "on"
+        and controller_status["sensor_status"] != "ok"
+    ):
+        return jsonify({
+            "success": False,
+            "message": (
+                "Manual ON is unavailable because the SHT45 sensor "
+                "is not reporting valid readings."
+            )
+        }), 409
+
+    try:
+        state = update_controller_control_state(
+            mode=mode,
+            manual_command=manual_command
+        )
+
+        return jsonify({
+            "success": True,
+            "message": (
+                "Heater control request saved. Waiting for ESP32 acknowledgement."
+            ),
+            "control": serialize_controller_control_state(state),
+        }), 200
+
+    except ValueError as error:
+        return jsonify({
+            "success": False,
+            "message": str(error)
+        }), 400

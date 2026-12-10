@@ -224,6 +224,142 @@
     border-color: #fecaca;
 }
 
+
+
+/* HEATER CONTROL - SIMULATION INTERFACE */
+
+.environment-control-card {
+    margin-top: 18px;
+    padding: 17px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 10px;
+    background: var(--surface, #ffffff);
+}
+
+.environment-control-heading {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.environment-control-heading h3 {
+    margin: 0 0 5px;
+    color: var(--text-primary, #1f2937);
+    font-size: 14px;
+    font-weight: 750;
+}
+
+.environment-control-heading p {
+    margin: 0;
+    color: var(--text-secondary, #6b7280);
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+.environment-control-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 14px;
+}
+
+.environment-control-group,
+.environment-control-ack {
+    min-width: 0;
+    padding: 13px;
+    border: 1px solid var(--border-color, #e5e7eb);
+    border-radius: 8px;
+    background: var(--surface-muted, #f8fafc);
+}
+
+.environment-control-group[hidden] {
+    display: none;
+}
+
+.environment-control-label {
+    display: block;
+    margin-bottom: 10px;
+    color: var(--text-secondary, #64748b);
+    font-size: 10px;
+    font-weight: 750;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+}
+
+.environment-control-buttons {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+
+.environment-control-button {
+    min-height: 36px;
+    padding: 8px 13px;
+    border: 1px solid var(--border-color, #dbe2ea);
+    border-radius: 7px;
+    background: var(--surface, #ffffff);
+    color: var(--text-primary, #1f2937);
+    font: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.environment-control-button[aria-pressed="true"] {
+    border-color: #245a78;
+    background: #e8f2f7;
+    color: #17445f;
+}
+
+.environment-control-button.environment-control-on[aria-pressed="true"] {
+    border-color: #15803d;
+    background: #ecfdf3;
+    color: #166534;
+}
+
+.environment-control-button.environment-control-off[aria-pressed="true"] {
+    border-color: #64748b;
+    background: #f1f5f9;
+    color: #334155;
+}
+
+.environment-control-button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+
+.environment-control-button:not(:disabled):hover {
+    border-color: #245a78;
+}
+
+.environment-control-ack strong {
+    display: block;
+    margin: 1px 0 5px;
+    color: var(--text-primary, #1f2937);
+    font-size: 13px;
+}
+
+.environment-control-ack small {
+    display: block;
+    color: var(--text-secondary, #64748b);
+    font-size: 10px;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+}
+
+.environment-simulation-notice {
+    margin: 13px 0 0;
+    padding: 10px 12px;
+    border: 1px solid #f3d59b;
+    border-radius: 7px;
+    background: #fffbeb;
+    color: #92400e;
+    font-size: 10px;
+    line-height: 1.6;
+}
+
 @media (max-width: 850px) {
     .environment-metric-grid {
         grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -231,6 +367,10 @@
 
     .environment-chart-grid {
         grid-template-columns: 1fr;
+    }
+
+    .environment-control-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
 }
 
@@ -255,5 +395,23 @@
 
     .environment-chart-axis {
         font-size: 9px;
+    }
+
+    .environment-control-heading {
+        align-items: stretch;
+        flex-direction: column;
+    }
+
+    .environment-control-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .environment-control-buttons {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+
+    .environment-control-button {
+        width: 100%;
     }
 }

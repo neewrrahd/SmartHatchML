@@ -580,3 +580,96 @@ class ControllerTelemetry(db.Model):
 
 
     )
+
+# ==========================================
+# ESP32 HEATER CONTROL STATE
+# ==========================================
+
+class ControllerControlState(db.Model):
+    """Persistent desired heater-control state for the ESP32 controller."""
+
+    __tablename__ = "controller_control_state"
+
+    id = db.Column(
+        db.Integer,
+        primary_key=True
+    )
+
+    mode = db.Column(
+        db.String(12),
+        nullable=False,
+        default="automatic"
+    )
+
+    manual_command = db.Column(
+        db.String(3),
+        nullable=False,
+        default="off"
+    )
+
+    version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1
+    )
+
+    acknowledged_version = db.Column(
+        db.Integer,
+        nullable=False,
+        default=0
+    )
+
+    acknowledged_mode = db.Column(
+        db.String(12),
+        nullable=True
+    )
+
+    acknowledged_manual_command = db.Column(
+        db.String(3),
+        nullable=True
+    )
+
+    acknowledged_device_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    updated_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    acknowledged_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "mode IN ('automatic', 'manual')",
+            name="check_controller_control_mode"
+        ),
+        CheckConstraint(
+            "manual_command IN ('on', 'off')",
+            name="check_controller_manual_command"
+        ),
+        CheckConstraint(
+            "version >= 1",
+            name="check_controller_control_version"
+        ),
+        CheckConstraint(
+            "acknowledged_version >= 0",
+            name="check_controller_acknowledged_version"
+        ),
+        CheckConstraint(
+            "acknowledged_mode IS NULL OR "
+            "acknowledged_mode IN ('automatic', 'manual')",
+            name="check_controller_acknowledged_mode"
+        ),
+        CheckConstraint(
+            "acknowledged_manual_command IS NULL OR "
+            "acknowledged_manual_command IN ('on', 'off')",
+            name="check_controller_acknowledged_manual_command"
+        ),
+    )
