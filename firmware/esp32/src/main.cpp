@@ -7,6 +7,7 @@
 #include <math.h>
 #include <ArduinoJson.h>
 #include "heater_controller.h"
+#include "command_lease.h"
 
 #include "secrets.h"
 
@@ -109,8 +110,8 @@ ControllerOperatingMode controllerOperatingMode =
 bool manualHeaterCommandOn = false;
 uint32_t controlVersion = 0;
 bool controlCommandReceived = false;
-unsigned long lastControlCommandMillis = 0;
 bool manualLeaseWarningLogged = false;
+bool manualOnRearmWarningLogged = false;
 
 bool simulatedHeaterCommandOn = false;
 const char* heaterControlStatus = "initializing";
@@ -140,10 +141,15 @@ const unsigned long WIFI_CONNECT_TIMEOUT_MS = 15000;
 
 const unsigned long HEATER_STATUS_LOG_INTERVAL_MS = 10000UL;
 
-// Manual requests expire if the Raspberry Pi cannot be reached.
-// The controller then forces its simulated output OFF until a fresh
-// authenticated command is received.
+// Controller command polling renews this short communication lease.
+// Wi-Fi loss or lease expiry invalidates it. A persisted Manual ON command
+// cannot re-arm an invalidated lease: Manual OFF (or Automatic mode) must be
+// accepted before Manual ON can be enabled again.
 const unsigned long MANUAL_CONTROL_LEASE_MS = 15000UL;
+
+// Starts invalidated so a persisted Manual ON command cannot energize the
+// relay immediately after an ESP32 restart.
+SmartHatch::ManualCommandLease manualCommandLease;
 
 const uint16_t HTTP_TIMEOUT_MS = 4000;
 
@@ -294,6 +300,23 @@ void maintainWiFiConnection() {
         Serial.println();
 
         Serial.println("WARNING: WiFi disconnected.");
+
+        // A manual ON command must not resume merely because Wi-Fi returns.
+        // Require an accepted Manual OFF (or Automatic) command before a
+        // subsequent Manual ON can be accepted.
+        manualCommandLease.invalidate();
+        manualOnRearmWarningLogged = false;
+
+        if (
+            controllerOperatingMode == ControllerOperatingMode::Manual &&
+            manualHeaterCommandOn
+        ) {
+            manualLeaseWarningLogged = true;
+            Serial.println(
+                "Manual command lease invalidated by Wi-Fi loss. "
+                "Manual OFF must be acknowledged before Manual ON can resume."
+            );
+        }
 
         Serial.println("Sensor monitoring continues.");
     }
@@ -597,17 +620,39 @@ bool applyControlCommandFromResponse(
         Serial.println("Rejected conflicting command with unchanged version.");
         return false;
     }
+
+    const uint32_t commandReceivedAt =
+        static_cast<uint32_t>(millis());
+
+    if (!manualCommandLease.acceptCommand(
+            nextMode == ControllerOperatingMode::Manual,
+            nextManualCommandOn,
+            commandReceivedAt,
+            static_cast<uint32_t>(MANUAL_CONTROL_LEASE_MS)
+        )) {
+        if (!manualOnRearmWarningLogged) {
+            Serial.println(
+                "Rejected Manual ON command: the previous lease was "
+                "invalidated. Send Manual OFF and wait for its acknowledgement "
+                "before enabling Manual ON again."
+            );
+            manualOnRearmWarningLogged = true;
+        }
+        return false;
+    }
+
     if (changed) simulatedHeaterCommandOn = false;
     activeTargetC = nextTarget;
     controllerOperatingMode = nextMode;
     manualHeaterCommandOn = nextManualCommandOn;
     controlVersion = receivedVersion;
 
-    // Every successful poll renews the manual lease. If the Pi becomes
-    // unreachable, the lease expires and the simulation fails safe to OFF.
+    // Repeated polling renews an active lease, but only while it remains valid.
+    // After Wi-Fi loss or expiry, Manual ON is rejected until a safe OFF
+    // (or Automatic) command is accepted.
     controlCommandReceived = true;
-    lastControlCommandMillis = millis();
     manualLeaseWarningLogged = false;
+    manualOnRearmWarningLogged = false;
 
     // Ask the server to record an acknowledgement only when it has not
     // already acknowledged this exact command for this controller.
@@ -695,16 +740,15 @@ void printHeaterSimulationStatus(unsigned long currentMillis) {
 
     if (controllerOperatingMode == ControllerOperatingMode::Manual) {
 
-        if (
-            !controlCommandReceived ||
-            currentMillis - lastControlCommandMillis >
-                MANUAL_CONTROL_LEASE_MS
-        ) {
-            Serial.println(
-                "Manual Command Lease: EXPIRED - FAIL-SAFE OFF"
-            );
-        } else {
+        if (manualCommandLease.isValid(
+                static_cast<uint32_t>(currentMillis),
+                static_cast<uint32_t>(MANUAL_CONTROL_LEASE_MS)
+            )) {
             Serial.println("Manual Command Lease: VALID");
+        } else {
+            Serial.println(
+                "Manual Command Lease: INVALIDATED / EXPIRED - FAIL-SAFE OFF"
+            );
         }
 
     } else {
@@ -767,17 +811,16 @@ void updateHeaterController(unsigned long currentMillis) {
 
     if (controllerOperatingMode == ControllerOperatingMode::Manual) {
 
-        manualLeaseValid = (
-            controlCommandReceived &&
-            currentMillis - lastControlCommandMillis <=
-                MANUAL_CONTROL_LEASE_MS
+        manualLeaseValid = manualCommandLease.isValid(
+            static_cast<uint32_t>(currentMillis),
+            static_cast<uint32_t>(MANUAL_CONTROL_LEASE_MS)
         );
 
         if (!manualLeaseValid && !manualLeaseWarningLogged) {
 
             Serial.println();
             Serial.println(
-                "WARNING: Manual control lease expired. "
+                "WARNING: Manual control lease expired or was invalidated. "
                 "Simulated heater request forced OFF."
             );
 
@@ -818,8 +861,11 @@ void updateHeaterController(unsigned long currentMillis) {
     simulatedHeaterCommandOn = result.commandOn;
     heaterControlStatus = nextStatus;
     // Bench output requires a valid current server command in BOTH modes.
-    const bool freshCommand = controlCommandReceived &&
-        currentMillis - lastControlCommandMillis <= MANUAL_CONTROL_LEASE_MS &&
+    const bool freshCommand =
+        manualCommandLease.isValid(
+            static_cast<uint32_t>(currentMillis),
+            static_cast<uint32_t>(MANUAL_CONTROL_LEASE_MS)
+        ) &&
         WiFi.status() == WL_CONNECTED;
     const bool benchRequest = RELAY_BENCH_ENABLED && result.commandOn && freshCommand &&
                               hasFreshValidSensorReading(currentMillis);
@@ -1313,7 +1359,7 @@ void setup() {
     Serial.println("Initial Heater Mode: AUTOMATIC");
     Serial.println("Remote Dashboard Control: ENABLED");
     Serial.println("Heater Simulation: ENABLED");
-    Serial.println("Manual Command Lease: 15 seconds");
+    Serial.println("Manual Command Lease: 15 seconds; OFF re-arm required after startup, Wi-Fi loss, or expiry");
     Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay Output: BENCH ONLY (NO LOAD)" : "Physical Relay Output: DISABLED");
     Serial.println("Actual Heater Feedback: UNKNOWN");
 

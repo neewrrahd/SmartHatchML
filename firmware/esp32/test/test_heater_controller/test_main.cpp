@@ -3,6 +3,7 @@
 #include <math.h>
 
 #include "heater_controller.h"
+#include "command_lease.h"
 
 using namespace SmartHatch;
 
@@ -613,6 +614,135 @@ void test_upper_threshold_calculation() {
 }
 
 
+
+// ==========================================================
+// 10. MANUAL COMMAND LEASE INVALIDATION
+// ==========================================================
+
+static const uint32_t TEST_MANUAL_LEASE_MS = 15000UL;
+
+void test_manual_on_is_rejected_after_startup_until_safe_command() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(lease.isInvalidated());
+    TEST_ASSERT_FALSE(
+        lease.acceptCommand(true, true, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(lease.isInvalidated());
+    TEST_ASSERT_FALSE(lease.isValid(100U, TEST_MANUAL_LEASE_MS));
+}
+
+void test_manual_off_rearms_invalidated_lease() {
+    ManualCommandLease lease;
+
+    lease.invalidate();
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 200U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_FALSE(lease.isInvalidated());
+    TEST_ASSERT_TRUE(lease.isValid(200U, TEST_MANUAL_LEASE_MS));
+}
+
+void test_manual_on_is_accepted_after_explicit_off_rearm() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 200U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(lease.isValid(200U, TEST_MANUAL_LEASE_MS));
+}
+
+void test_wifi_loss_invalidates_manual_on_lease() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 200U, TEST_MANUAL_LEASE_MS)
+    );
+
+    lease.invalidate();
+
+    TEST_ASSERT_TRUE(lease.isInvalidated());
+    TEST_ASSERT_FALSE(lease.isValid(300U, TEST_MANUAL_LEASE_MS));
+    TEST_ASSERT_FALSE(
+        lease.acceptCommand(true, true, 400U, TEST_MANUAL_LEASE_MS)
+    );
+}
+
+void test_expired_lease_rejects_replayed_manual_on() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 200U, TEST_MANUAL_LEASE_MS)
+    );
+
+    TEST_ASSERT_FALSE(
+        lease.isValid(15201U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(lease.isInvalidated());
+
+    TEST_ASSERT_FALSE(
+        lease.acceptCommand(true, true, 15202U, TEST_MANUAL_LEASE_MS)
+    );
+}
+
+void test_active_poll_renews_lease_before_expiration() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 200U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 10000U, TEST_MANUAL_LEASE_MS)
+    );
+
+    TEST_ASSERT_TRUE(
+        lease.isValid(24999U, TEST_MANUAL_LEASE_MS)
+    );
+}
+
+void test_automatic_command_can_rearm_invalidated_lease() {
+    ManualCommandLease lease;
+
+    lease.invalidate();
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(false, false, 500U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_FALSE(lease.isInvalidated());
+    TEST_ASSERT_TRUE(lease.isValid(500U, TEST_MANUAL_LEASE_MS));
+}
+
+void test_manual_off_can_rearm_after_wifi_loss() {
+    ManualCommandLease lease;
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 100U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, true, 200U, TEST_MANUAL_LEASE_MS)
+    );
+
+    lease.invalidate();
+
+    TEST_ASSERT_TRUE(
+        lease.acceptCommand(true, false, 300U, TEST_MANUAL_LEASE_MS)
+    );
+    TEST_ASSERT_TRUE(lease.isValid(300U, TEST_MANUAL_LEASE_MS));
+}
+
 // ==========================================================
 // UNITY TEST RUNNER
 // ==========================================================
@@ -723,6 +853,18 @@ void setup() {
 
     RUN_TEST(test_lower_threshold_calculation);
     RUN_TEST(test_upper_threshold_calculation);
+
+
+    // MANUAL COMMAND LEASE INVALIDATION
+
+    RUN_TEST(test_manual_on_is_rejected_after_startup_until_safe_command);
+    RUN_TEST(test_manual_off_rearms_invalidated_lease);
+    RUN_TEST(test_manual_on_is_accepted_after_explicit_off_rearm);
+    RUN_TEST(test_wifi_loss_invalidates_manual_on_lease);
+    RUN_TEST(test_expired_lease_rejects_replayed_manual_on);
+    RUN_TEST(test_active_poll_renews_lease_before_expiration);
+    RUN_TEST(test_automatic_command_can_rearm_invalidated_lease);
+    RUN_TEST(test_manual_off_can_rearm_after_wifi_loss);
 
 
     UNITY_END();
