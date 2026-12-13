@@ -55,4 +55,9 @@ def create_app(config_class=Config):
         from database.controller_migration import migrate_controller_setpoint
         migrate_controller_setpoint(db.engine)
 
+        from database.candling_session_migration import (
+            migrate_candling_session_status
+        )
+        migrate_candling_session_status(db.engine)
+
     return app

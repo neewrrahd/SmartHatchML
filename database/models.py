@@ -286,7 +286,7 @@ class CandlingSession(db.Model):
         CheckConstraint(
             "status IN "
             "('pending_assignment', 'partially_assigned', "
-            "'assigned', 'failed')",
+            "'assigned', 'failed', 'no_detections')",
             name="check_candling_session_status"
         ),
         CheckConstraint(
