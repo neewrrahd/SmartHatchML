@@ -44,12 +44,14 @@ from app.services.controller_service import (
     serialize_candling_interlock_state,
     request_candling_heater_inhibit,
     release_candling_heater_inhibit,
+    CandlingInterlockBusyError,
 )
 
 from app.hardware.candling import (
     CandlingLedError,
     turn_candling_led_on,
     turn_candling_led_off,
+    get_candling_led_state,
 )
 
 
@@ -691,9 +693,22 @@ def _require_controller_ready_for_candling():
             503
         )
 
+    required_firmware = current_app.config.get(
+        "CANDLING_REQUIRED_FIRMWARE_VERSION",
+        "0.9.1-dev"
+    )
+    if telemetry.firmware_version != required_firmware:
+        raise CandlingInterlockOperationError(
+            "Candling requires ESP32 firmware "
+            f"{required_firmware} with the v2.1-hardened persistent interlock implementation. "
+            f"Connected firmware: {telemetry.firmware_version or 'unknown'}.",
+            503
+        )
+
 
 def _wait_for_candling_interlock_ack(
     request_id,
+    revision,
     inhibit,
     device_id,
     timeout_seconds
@@ -707,10 +722,14 @@ def _wait_for_candling_interlock_ack(
             state = get_candling_interlock_state()
             serialized = serialize_candling_interlock_state(state)
 
-            request_matches = state.request_id == request_id
+            request_matches = (
+                state.request_id == request_id
+                and int(state.revision or 1) == revision
+            )
 
             acknowledgement_matches = (
                 serialized is not None
+                and serialized.get("revision") == revision
                 and serialized.get("inhibit") is inhibit
                 and serialized.get("acknowledged") is True
                 and serialized.get("acknowledged_device_id") == device_id
@@ -784,8 +803,8 @@ def capture_candling_image():
     camera_result = None
     operation_error = None
     interlock_request_id = None
-    led_activation_attempted = False
-    led_off_confirmed = True
+    interlock_revision = None
+    led_off_command_confirmed = False
     release_acknowledged = False
     heater_inhibit_was_acknowledged = False
 
@@ -797,10 +816,6 @@ def capture_candling_image():
         "CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS",
         8
     ))
-    lease_seconds = int(current_app.config.get(
-        "CANDLING_INTERLOCK_LEASE_SECONDS",
-        90
-    ))
     led_pin = int(current_app.config.get("CANDLING_LED_GPIO", 17))
     led_active_high = bool(current_app.config.get("CANDLING_LED_ACTIVE_HIGH", True))
     warmup_seconds = max(0.0, float(current_app.config.get(
@@ -811,28 +826,18 @@ def capture_candling_image():
         "CANDLING_CAMERA_TIMEOUT",
         30
     ))
-    minimum_lease_seconds = (
-        camera_timeout_seconds + (2 * ack_timeout) + warmup_seconds + 2
-    )
-    if lease_seconds < minimum_lease_seconds:
-        operation_error = (
-            "Candling interlock lease is shorter than the configured capture "
-            "and acknowledgement timeouts.",
-            400
-        )
-
     try:
         if operation_error is not None:
             raise CandlingInterlockOperationError(*operation_error)
         _require_controller_ready_for_candling()
 
-        interlock_state = request_candling_heater_inhibit(
-            lease_seconds=lease_seconds
-        )
+        interlock_state = request_candling_heater_inhibit()
         interlock_request_id = interlock_state.request_id
+        interlock_revision = interlock_state.revision
 
         heater_inhibit_was_acknowledged = _wait_for_candling_interlock_ack(
             request_id=interlock_request_id,
+            revision=interlock_revision,
             inhibit=True,
             device_id=expected_device_id,
             timeout_seconds=ack_timeout,
@@ -845,9 +850,6 @@ def capture_candling_image():
                 503
             )
 
-        # Mark the attempt before calling the GPIO driver so cleanup always
-        # tries to force the output OFF if activation partially succeeds.
-        led_activation_attempted = True
         turn_candling_led_on(
             pin=led_pin,
             active_high=led_active_high
@@ -889,6 +891,9 @@ def capture_candling_image():
             ))
         )
 
+    except CandlingInterlockBusyError as error:
+        operation_error = (str(error), 409)
+
     except CandlingInterlockOperationError as error:
         operation_error = (str(error), error.status_code)
 
@@ -915,25 +920,39 @@ def capture_candling_image():
         )
 
     finally:
-        if led_activation_attempted:
+        if interlock_request_id is not None:
             try:
-                turn_candling_led_off()
-                led_off_confirmed = True
+                # Always issue an OFF command after creating an interlock,
+                # including when the inhibit acknowledgement timed out before
+                # the LED was activated.
+                led_off_result = turn_candling_led_off()
+                gpio_state = get_candling_led_state()
+                if led_off_result is not True or gpio_state is not False:
+                    raise RuntimeError(
+                        "Candling GPIO OFF command/readback was not confirmed."
+                    )
+                led_off_command_confirmed = True
             except Exception:
-                led_off_confirmed = False
+                led_off_command_confirmed = False
                 current_app.logger.exception(
-                    "CRITICAL: Candling LED could not be confirmed OFF. "
-                    "Leaving ESP32 heater inhibit to expire by its safety lease."
+                    "CRITICAL: Candling LED GPIO OFF command/readback could not be confirmed. "
+                    "The ESP32 heater inhibit remains latched until explicit recovery."
                 )
 
-        if interlock_request_id is not None:
-            if led_off_confirmed:
+            if led_off_command_confirmed:
                 try:
-                    if not release_candling_heater_inhibit(interlock_request_id):
-                        raise RuntimeError("Candling interlock request changed before release.")
+                    release_state = release_candling_heater_inhibit(
+                        interlock_request_id,
+                        led_off_command_confirmed=True,
+                    )
+                    if release_state is False:
+                        raise RuntimeError(
+                            "Candling interlock request changed before release."
+                        )
 
                     release_acknowledged = _wait_for_candling_interlock_ack(
                         request_id=interlock_request_id,
+                        revision=release_state.revision,
                         inhibit=False,
                         device_id=expected_device_id,
                         timeout_seconds=ack_timeout,
@@ -944,27 +963,29 @@ def capture_candling_image():
                     )
                     release_acknowledged = False
             else:
-                # Do not release the heater inhibit if the LED OFF command
-                # failed. The server-side expiry and ESP32 local lease provide
-                # bounded automatic release if the Pi process cannot recover.
+                # Fail closed: do not release a persistent heater inhibit if
+                # the candling LED cannot be confirmed OFF. Operator recovery
+                # is required after physically verifying the LED output.
                 release_acknowledged = False
 
         _CANDLING_OPERATION_LOCK.release()
 
-    if not led_off_confirmed:
+    if interlock_request_id is not None and not led_off_command_confirmed:
         image_path.unlink(missing_ok=True)
         return error_response(
-            "Candling LED shutdown could not be confirmed. Heater inhibit was "
-            "not manually released and will expire through its safety lease. "
-            "Inspect the MOSFET output before another capture.",
+            "Candling LED OFF command could not be confirmed. The ESP32 heater "
+            "inhibit remains latched. Verify the MOSFET output is physically "
+            "OFF, then perform explicit interlock recovery before another capture.",
             503
         )
 
     if interlock_request_id is not None and not release_acknowledged:
         image_path.unlink(missing_ok=True)
         return error_response(
-            "Candling image capture ended, but ESP32 heater-inhibit release "
-            "was not acknowledged. Check controller connectivity before retrying.",
+            "Candling image capture ended and the GPIO OFF command/readback "
+            "was confirmed, but "
+            "the ESP32 has not acknowledged the interlock release. The heater "
+            "remains inhibited until the current release revision is synchronized.",
             503
         )
 
@@ -1004,7 +1025,7 @@ def capture_candling_image():
             "hardware": {
                 "heater_inhibit_acknowledged": heater_inhibit_was_acknowledged,
                 "heater_inhibit_released": release_acknowledged,
-                "candling_led_off": led_off_confirmed,
+                "candling_led_off": led_off_command_confirmed,
             },
             "session": session
         }), 201

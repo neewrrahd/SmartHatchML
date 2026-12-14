@@ -437,6 +437,7 @@ def acknowledge_esp32_candling_interlock():
 
     device_id = payload.get("device_id")
     request_id = payload.get("request_id")
+    revision = payload.get("revision")
     inhibit = payload.get("inhibit")
     output_off = payload.get("heater_output_command_off")
 
@@ -463,6 +464,16 @@ def acknowledge_esp32_candling_interlock():
             "message": "request_id must be a 32-character hexadecimal identifier."
         }), 400
 
+    if (
+        isinstance(revision, bool)
+        or not isinstance(revision, int)
+        or revision < 1
+    ):
+        return jsonify({
+            "success": False,
+            "message": "revision must be a positive integer."
+        }), 400
+
     if type(inhibit) is not bool:
         return jsonify({
             "success": False,
@@ -479,6 +490,7 @@ def acknowledge_esp32_candling_interlock():
         accepted = acknowledge_candling_interlock(
             device_id=device_id,
             request_id=request_id,
+            revision=revision,
             inhibit=inhibit,
             heater_output_command_off=output_off,
         )
@@ -489,7 +501,7 @@ def acknowledge_esp32_candling_interlock():
                 "success": False,
                 "acknowledged": False,
                 "message": (
-                    "The candling request is outdated, expired, or the "
+                    "The candling request revision is outdated or the "
                     "heater output has not been confirmed OFF."
                 ),
                 "candling_interlock": serialize_candling_interlock_state(

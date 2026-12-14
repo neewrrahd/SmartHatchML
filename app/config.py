@@ -128,8 +128,8 @@ class Config:
     # CANDLING HARDWARE / ESP32 INTERLOCK
     # ======================================
 
-    # Keep the physical LED disabled until the MOSFET input polarity and
-    # GPIO wiring have been checked on the assembled Raspberry Pi.
+    # Keep the physical LED disabled by default. Enable only for a controlled
+    # capture after the MOSFET input polarity and GPIO wiring are verified.
     CANDLING_LED_ENABLED = os.getenv(
         "CANDLING_LED_ENABLED",
         "0"
@@ -148,8 +148,11 @@ class Config:
         os.getenv("CANDLING_LED_WARMUP_SECONDS", "0.30")
     )
 
-    CANDLING_INTERLOCK_LEASE_SECONDS = int(
-        os.getenv("CANDLING_INTERLOCK_LEASE_SECONDS", "90")
+    # Candling capture is allowed only with the v2.1-hardened ESP32 build.
+    # Keep this exact version in sync with the ESP32 firmware constant.
+    CANDLING_REQUIRED_FIRMWARE_VERSION = os.getenv(
+        "CANDLING_REQUIRED_FIRMWARE_VERSION",
+        "0.9.1-dev"
     )
 
     CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS = float(

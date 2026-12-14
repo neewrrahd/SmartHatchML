@@ -55,6 +55,11 @@ def create_app(config_class=Config):
         from database.controller_migration import migrate_controller_setpoint
         migrate_controller_setpoint(db.engine)
 
+        from database.candling_interlock_migration import (
+            migrate_candling_interlock_protocol
+        )
+        migrate_candling_interlock_protocol(db.engine)
+
         from database.candling_session_migration import (
             migrate_candling_session_status
         )

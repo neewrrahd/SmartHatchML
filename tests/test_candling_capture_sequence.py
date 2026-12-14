@@ -6,7 +6,7 @@ import pytest
 from app import create_app
 from app.config import Config
 from database.database import db
-from database.models import IncubationBatch
+from database.models import IncubationBatch, CandlingInterlockState
 
 
 class TestConfig(Config):
@@ -20,8 +20,8 @@ class TestConfig(Config):
     CANDLING_LED_GPIO = 17
     CANDLING_LED_ACTIVE_HIGH = True
     CANDLING_LED_WARMUP_SECONDS = 0
-    CANDLING_INTERLOCK_LEASE_SECONDS = 90
     CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS = 0.1
+    CANDLING_REQUIRED_FIRMWARE_VERSION = "0.9.1-dev"
 
 
 @pytest.fixture
@@ -31,6 +31,12 @@ def app():
     with application.app_context():
         db.drop_all()
         db.create_all()
+        db.session.add(CandlingInterlockState(
+            id=1,
+            request_id="f" * 32,
+            revision=1,
+            requested_inhibit=False,
+        ))
         batch = IncubationBatch(
             batch_code="CANDLING-SEQUENCE-TEST",
             start_date=date(2026, 12, 14),
@@ -59,23 +65,24 @@ def upload_dir(monkeypatch, tmp_path):
 def install_successful_hardware_mocks(monkeypatch, events):
     import app.routes.camera as camera_routes
 
-    def request_inhibit(lease_seconds):
-        events.append(("request_inhibit", lease_seconds))
-        return SimpleNamespace(request_id="a" * 32)
+    def request_inhibit():
+        events.append(("request_inhibit",))
+        return SimpleNamespace(request_id="a" * 32, revision=10)
 
-    def wait_ack(request_id, inhibit, device_id, timeout_seconds):
-        events.append(("wait_ack", inhibit))
+    def wait_ack(request_id, revision, inhibit, device_id, timeout_seconds):
+        events.append(("wait_ack", revision, inhibit))
         return True
 
-    def release_inhibit(request_id):
-        events.append(("release_inhibit", request_id))
-        return True
+    def release_inhibit(request_id, led_off_command_confirmed=False):
+        events.append(("release_inhibit", request_id, led_off_command_confirmed))
+        return SimpleNamespace(request_id=request_id, revision=11)
 
     def led_on(pin, active_high):
         events.append(("led_on", pin, active_high))
 
     def led_off():
         events.append(("led_off",))
+        return True
 
     def capture_image(**kwargs):
         events.append(("capture",))
@@ -99,6 +106,7 @@ def install_successful_hardware_mocks(monkeypatch, events):
     monkeypatch.setattr(camera_routes, "release_candling_heater_inhibit", release_inhibit)
     monkeypatch.setattr(camera_routes, "turn_candling_led_on", led_on)
     monkeypatch.setattr(camera_routes, "turn_candling_led_off", led_off)
+    monkeypatch.setattr(camera_routes, "get_candling_led_state", lambda: False)
     monkeypatch.setattr(camera_routes, "capture_image", capture_image)
     monkeypatch.setattr(camera_routes, "create_candling_session", create_session)
 
@@ -135,8 +143,9 @@ def test_capture_sequence_inhibits_heater_turns_led_off_then_runs_ml(
         "wait_ack",
         "ml",
     ]
-    assert events[1] == ("wait_ack", True)
-    assert events[6] == ("wait_ack", False)
+    assert events[1] == ("wait_ack", 10, True)
+    assert events[5] == ("release_inhibit", "a" * 32, True)
+    assert events[6] == ("wait_ack", 11, False)
 
 
 def test_capture_does_not_activate_led_without_inhibit_ack(
@@ -150,8 +159,8 @@ def test_capture_does_not_activate_led_without_inhibit_ack(
 
     import app.routes.camera as camera_routes
 
-    def active_ack_timeout(request_id, inhibit, device_id, timeout_seconds):
-        events.append(("wait_ack", inhibit))
+    def active_ack_timeout(request_id, revision, inhibit, device_id, timeout_seconds):
+        events.append(("wait_ack", revision, inhibit))
         return not inhibit
 
     monkeypatch.setattr(
@@ -202,3 +211,57 @@ def test_led_off_failure_keeps_heater_inhibit_requested(
     assert "capture" in names
     assert "release_inhibit" not in names
     assert "ml" not in names
+
+
+
+def test_candling_capture_requires_protocol_v2_1_firmware(app, monkeypatch):
+    from types import SimpleNamespace
+    from app.routes import camera as camera_routes
+
+    monkeypatch.setattr(
+        camera_routes,
+        "get_controller_status",
+        lambda stale_seconds: {
+            "controller_status": "connected",
+            "sensor_status": "ok",
+        },
+    )
+    monkeypatch.setattr(
+        camera_routes,
+        "get_latest_controller_telemetry",
+        lambda: SimpleNamespace(
+            device_id="SMARTHATCH_ESP32_001",
+            firmware_version="0.9.0-dev",
+        ),
+    )
+
+    with app.app_context():
+        with pytest.raises(
+            camera_routes.CandlingInterlockOperationError,
+            match="v2.1-hardened persistent interlock implementation",
+        ):
+            camera_routes._require_controller_ready_for_candling()
+
+def test_candling_capture_accepts_protocol_v2_1_firmware(app, monkeypatch):
+    from types import SimpleNamespace
+    from app.routes import camera as camera_routes
+
+    monkeypatch.setattr(
+        camera_routes,
+        "get_controller_status",
+        lambda stale_seconds: {
+            "controller_status": "connected",
+            "sensor_status": "ok",
+        },
+    )
+    monkeypatch.setattr(
+        camera_routes,
+        "get_latest_controller_telemetry",
+        lambda: SimpleNamespace(
+            device_id="SMARTHATCH_ESP32_001",
+            firmware_version="0.9.1-dev",
+        ),
+    )
+
+    with app.app_context():
+        camera_routes._require_controller_ready_for_candling()
