@@ -123,3 +123,40 @@ class Config:
             "20"
         )
     )
+
+    # ======================================
+    # CANDLING HARDWARE / ESP32 INTERLOCK
+    # ======================================
+
+    # Keep the physical LED disabled until the MOSFET input polarity and
+    # GPIO wiring have been checked on the assembled Raspberry Pi.
+    CANDLING_LED_ENABLED = os.getenv(
+        "CANDLING_LED_ENABLED",
+        "0"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    CANDLING_LED_GPIO = int(
+        os.getenv("CANDLING_LED_GPIO", "17")
+    )
+
+    CANDLING_LED_ACTIVE_HIGH = os.getenv(
+        "CANDLING_LED_ACTIVE_HIGH",
+        "1"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    CANDLING_LED_WARMUP_SECONDS = float(
+        os.getenv("CANDLING_LED_WARMUP_SECONDS", "0.30")
+    )
+
+    CANDLING_INTERLOCK_LEASE_SECONDS = int(
+        os.getenv("CANDLING_INTERLOCK_LEASE_SECONDS", "90")
+    )
+
+    CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS = float(
+        os.getenv("CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS", "8")
+    )
+
+    ESP32_DEVICE_ID = os.getenv(
+        "ESP32_DEVICE_ID",
+        "SMARTHATCH_ESP32_001"
+    )

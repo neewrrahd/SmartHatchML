@@ -1,5 +1,7 @@
 from pathlib import Path
 import re
+from threading import Lock
+from time import monotonic, sleep
 from uuid import uuid4
 
 from flask import (
@@ -35,6 +37,21 @@ from app.services.candling_service import (
     create_candling_session
 )
 
+from app.services.controller_service import (
+    get_controller_status,
+    get_latest_controller_telemetry,
+    get_candling_interlock_state,
+    serialize_candling_interlock_state,
+    request_candling_heater_inhibit,
+    release_candling_heater_inhibit,
+)
+
+from app.hardware.candling import (
+    CandlingLedError,
+    turn_candling_led_on,
+    turn_candling_led_off,
+)
+
 
 # ==========================================
 # PROJECT CONFIGURATION
@@ -50,6 +67,16 @@ UPLOAD_DIRECTORY = (
 )
 
 STREAM_ID_PATTERN = re.compile(r"^[A-Za-z0-9_-]{16,128}$")
+
+# Prevent two browser requests from competing for the single camera, LED,
+# and ESP32 heater interlock sequence.
+_CANDLING_OPERATION_LOCK = Lock()
+
+
+class CandlingInterlockOperationError(RuntimeError):
+    def __init__(self, message, status_code=503):
+        super().__init__(message)
+        self.status_code = status_code
 
 
 # ==========================================
@@ -637,6 +664,74 @@ def stop_candling_camera():
 # CAPTURE IMAGE AND RUN CANDLING ANALYSIS
 # ==========================================
 
+def _require_controller_ready_for_candling():
+    stale_seconds = int(current_app.config.get("CONTROLLER_STALE_SECONDS", 20))
+    status = get_controller_status(stale_seconds=stale_seconds)
+    telemetry = get_latest_controller_telemetry()
+    expected_device_id = current_app.config.get(
+        "ESP32_DEVICE_ID",
+        "SMARTHATCH_ESP32_001"
+    )
+
+    if status.get("controller_status") != "connected" or telemetry is None:
+        raise CandlingInterlockOperationError(
+            "ESP32 is not connected. Candling was not started.",
+            503
+        )
+
+    if status.get("sensor_status") != "ok":
+        raise CandlingInterlockOperationError(
+            "SHT45 readings are not valid. Candling was not started.",
+            503
+        )
+
+    if telemetry.device_id != expected_device_id:
+        raise CandlingInterlockOperationError(
+            "The connected controller device ID does not match the configured ESP32.",
+            503
+        )
+
+
+def _wait_for_candling_interlock_ack(
+    request_id,
+    inhibit,
+    device_id,
+    timeout_seconds
+):
+    deadline = monotonic() + max(0.1, float(timeout_seconds))
+
+    while monotonic() < deadline:
+        db.session.expire_all()
+
+        try:
+            state = get_candling_interlock_state()
+            serialized = serialize_candling_interlock_state(state)
+
+            request_matches = state.request_id == request_id
+
+            acknowledgement_matches = (
+                serialized is not None
+                and serialized.get("inhibit") is inhibit
+                and serialized.get("acknowledged") is True
+                and serialized.get("acknowledged_device_id") == device_id
+            )
+
+        finally:
+            # End the SQLite read transaction before sleeping.
+            # This allows the ESP32 acknowledgement endpoint to commit.
+            db.session.rollback()
+
+        if not request_matches:
+            return False
+
+        if acknowledgement_matches:
+            return True
+
+        sleep(0.20)
+
+    return False
+
+
 @camera_bp.route(
     "/capture",
     methods=["POST"]
@@ -644,81 +739,127 @@ def stop_candling_camera():
 def capture_candling_image():
 
     payload = request.get_json(silent=True)
-
     if not isinstance(payload, dict):
-
         return error_response(
             "A valid JSON request body is required.",
             400
         )
 
     raw_batch_id = payload.get("batch_id")
-
     if raw_batch_id is None or isinstance(raw_batch_id, bool):
-
-        return error_response(
-            "batch_id is required.",
-            400
-        )
+        return error_response("batch_id is required.", 400)
 
     try:
-
         batch_id = int(raw_batch_id)
-
         if batch_id <= 0:
             raise ValueError
-
     except (TypeError, ValueError):
+        return error_response("Invalid batch_id.", 400)
 
-        return error_response(
-            "Invalid batch_id.",
-            400
-        )
-
-    # ======================================
-    # VALIDATE INCUBATION BATCH
-    # ======================================
-
-    batch = db.session.get(
-        IncubationBatch,
-        batch_id
-    )
-
+    batch = db.session.get(IncubationBatch, batch_id)
     if batch is None:
-
-        return error_response(
-            "Incubation batch not found.",
-            404
-        )
+        return error_response("Incubation batch not found.", 404)
 
     if batch.status != "active":
-
         return error_response(
             "Candling is only available for active batches.",
             400
         )
 
-    # ======================================
-    # PREPARE IMAGE DESTINATION
-    # ======================================
+    if not current_app.config.get("CANDLING_LED_ENABLED", False):
+        return error_response(
+            "Candling LED hardware is disabled. Verify the MOSFET wiring and "
+            "GPIO input polarity before enabling CANDLING_LED_ENABLED.",
+            503
+        )
 
-    upload_folder = (
-        UPLOAD_DIRECTORY /
-        f"batch_{batch_id}"
-    )
+    if not _CANDLING_OPERATION_LOCK.acquire(blocking=False):
+        return error_response(
+            "Another candling operation is already in progress.",
+            409
+        )
 
-    upload_folder.mkdir(
-        parents=True,
-        exist_ok=True
-    )
-
+    upload_folder = UPLOAD_DIRECTORY / f"batch_{batch_id}"
     image_path = upload_folder / f"camera_{uuid4().hex}.jpg"
+    camera_result = None
+    operation_error = None
+    interlock_request_id = None
+    led_activation_attempted = False
+    led_off_confirmed = True
+    release_acknowledged = False
+    heater_inhibit_was_acknowledged = False
 
-    # ======================================
-    # CAPTURE CAMERA IMAGE
-    # ======================================
+    expected_device_id = current_app.config.get(
+        "ESP32_DEVICE_ID",
+        "SMARTHATCH_ESP32_001"
+    )
+    ack_timeout = float(current_app.config.get(
+        "CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS",
+        8
+    ))
+    lease_seconds = int(current_app.config.get(
+        "CANDLING_INTERLOCK_LEASE_SECONDS",
+        90
+    ))
+    led_pin = int(current_app.config.get("CANDLING_LED_GPIO", 17))
+    led_active_high = bool(current_app.config.get("CANDLING_LED_ACTIVE_HIGH", True))
+    warmup_seconds = max(0.0, float(current_app.config.get(
+        "CANDLING_LED_WARMUP_SECONDS",
+        0.30
+    )))
+    camera_timeout_seconds = int(current_app.config.get(
+        "CANDLING_CAMERA_TIMEOUT",
+        30
+    ))
+    minimum_lease_seconds = (
+        camera_timeout_seconds + (2 * ack_timeout) + warmup_seconds + 2
+    )
+    if lease_seconds < minimum_lease_seconds:
+        operation_error = (
+            "Candling interlock lease is shorter than the configured capture "
+            "and acknowledgement timeouts.",
+            400
+        )
 
     try:
+        if operation_error is not None:
+            raise CandlingInterlockOperationError(*operation_error)
+        _require_controller_ready_for_candling()
+
+        interlock_state = request_candling_heater_inhibit(
+            lease_seconds=lease_seconds
+        )
+        interlock_request_id = interlock_state.request_id
+
+        heater_inhibit_was_acknowledged = _wait_for_candling_interlock_ack(
+            request_id=interlock_request_id,
+            inhibit=True,
+            device_id=expected_device_id,
+            timeout_seconds=ack_timeout,
+        )
+
+        if not heater_inhibit_was_acknowledged:
+            raise CandlingInterlockOperationError(
+                "ESP32 did not acknowledge heater inhibition. "
+                "The candling LED was not activated.",
+                503
+            )
+
+        # Mark the attempt before calling the GPIO driver so cleanup always
+        # tries to force the output OFF if activation partially succeeds.
+        led_activation_attempted = True
+        turn_candling_led_on(
+            pin=led_pin,
+            active_high=led_active_high
+        )
+
+        if warmup_seconds:
+            sleep(warmup_seconds)
+
+        upload_folder.mkdir(
+            parents=True,
+            exist_ok=True
+        )
 
         camera_result = capture_image(
             destination_path=image_path,
@@ -748,43 +889,99 @@ def capture_candling_image():
             ))
         )
 
+    except CandlingInterlockOperationError as error:
+        operation_error = (str(error), error.status_code)
+
     except CameraBusyError as error:
-
-        image_path.unlink(missing_ok=True)
-
-        return error_response(str(error), 409)
+        operation_error = (str(error), 409)
 
     except CameraCaptureError as error:
+        current_app.logger.warning("Candling camera capture failed: %s", error)
+        operation_error = (str(error), 503)
 
-        current_app.logger.warning(
-            "Candling camera capture failed: %s",
-            error
-        )
+    except CandlingLedError as error:
+        current_app.logger.exception("Candling LED control failed.")
+        operation_error = (str(error), 503)
 
-        image_path.unlink(missing_ok=True)
-
-        return error_response(str(error), 503)
+    except ValueError as error:
+        operation_error = (str(error), 400)
 
     except Exception:
-
-        current_app.logger.exception(
-            "Unexpected camera capture error."
-        )
-
-        image_path.unlink(missing_ok=True)
-
-        return error_response(
-            "Unable to capture candling image. "
-            "Check the application logs.",
+        current_app.logger.exception("Unexpected coordinated candling capture failure.")
+        operation_error = (
+            "Unable to complete the coordinated candling capture. "
+            "Check application logs.",
             500
         )
 
-    # ======================================
-    # CREATE CANDLING SESSION
-    # ======================================
+    finally:
+        if led_activation_attempted:
+            try:
+                turn_candling_led_off()
+                led_off_confirmed = True
+            except Exception:
+                led_off_confirmed = False
+                current_app.logger.exception(
+                    "CRITICAL: Candling LED could not be confirmed OFF. "
+                    "Leaving ESP32 heater inhibit to expire by its safety lease."
+                )
 
+        if interlock_request_id is not None:
+            if led_off_confirmed:
+                try:
+                    if not release_candling_heater_inhibit(interlock_request_id):
+                        raise RuntimeError("Candling interlock request changed before release.")
+
+                    release_acknowledged = _wait_for_candling_interlock_ack(
+                        request_id=interlock_request_id,
+                        inhibit=False,
+                        device_id=expected_device_id,
+                        timeout_seconds=ack_timeout,
+                    )
+                except Exception:
+                    current_app.logger.exception(
+                        "Unable to release or verify the ESP32 candling heater inhibit."
+                    )
+                    release_acknowledged = False
+            else:
+                # Do not release the heater inhibit if the LED OFF command
+                # failed. The server-side expiry and ESP32 local lease provide
+                # bounded automatic release if the Pi process cannot recover.
+                release_acknowledged = False
+
+        _CANDLING_OPERATION_LOCK.release()
+
+    if not led_off_confirmed:
+        image_path.unlink(missing_ok=True)
+        return error_response(
+            "Candling LED shutdown could not be confirmed. Heater inhibit was "
+            "not manually released and will expire through its safety lease. "
+            "Inspect the MOSFET output before another capture.",
+            503
+        )
+
+    if interlock_request_id is not None and not release_acknowledged:
+        image_path.unlink(missing_ok=True)
+        return error_response(
+            "Candling image capture ended, but ESP32 heater-inhibit release "
+            "was not acknowledged. Check controller connectivity before retrying.",
+            503
+        )
+
+    if operation_error is not None:
+        image_path.unlink(missing_ok=True)
+        return error_response(*operation_error)
+
+    if camera_result is None:
+        image_path.unlink(missing_ok=True)
+        return error_response(
+            "Camera capture did not produce an image.",
+            503
+        )
+
+    # The candling LED is OFF and the ESP32 has acknowledged release before
+    # the image enters the computationally heavier YOLO/MobileNet pipeline.
     try:
-
         session = create_candling_session(
             batch_id,
             image_path
@@ -793,8 +990,8 @@ def capture_candling_image():
         return jsonify({
             "success": True,
             "message": (
-                "Camera capture and candling "
-                "analysis completed successfully."
+                "Candling image captured, hardware restored, and analysis "
+                "completed successfully."
             ),
             "camera": {
                 "device": camera_result["device"],
@@ -804,29 +1001,28 @@ def capture_candling_image():
                 "fps": camera_result["fps"],
                 "size_bytes": camera_result["size_bytes"]
             },
+            "hardware": {
+                "heater_inhibit_acknowledged": heater_inhibit_was_acknowledged,
+                "heater_inhibit_released": release_acknowledged,
+                "candling_led_off": led_off_confirmed,
+            },
             "session": session
         }), 201
 
     except LookupError as error:
-
         image_path.unlink(missing_ok=True)
-
         return error_response(str(error), 404)
 
     except ValueError as error:
-
         image_path.unlink(missing_ok=True)
-
         return error_response(str(error), 400)
 
     except Exception:
-
         current_app.logger.exception(
-            "Camera candling session processing failed."
+            "Camera candling session processing failed after hardware restoration."
         )
-
         return error_response(
-            "Camera image was captured, but candling "
+            "The image was captured and hardware was restored, but candling "
             "processing failed. Check application logs.",
             500
         )

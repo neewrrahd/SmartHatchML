@@ -2,13 +2,15 @@
 
 import math
 import re
+from uuid import uuid4
 
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from database.database import db
 from database.models import (
     ControllerTelemetry,
     ControllerControlState,
+    CandlingInterlockState,
 )
 
 
@@ -49,6 +51,12 @@ MIN_MANUAL_TARGET_C = 30.0  # Development range; not validated incubation limits
 MAX_MANUAL_TARGET_C = 38.0
 SAFETY_CUTOFF_C = 39.0
 HYSTERESIS_C = 0.5
+
+# The ESP32 renews this local lease on each successful command poll. The
+# server-side request expires slightly earlier so a stopped Flask process
+# cannot leave a stale inhibit request active indefinitely.
+CANDLING_INTERLOCK_LEASE_MS = 95000
+DEFAULT_CANDLING_INTERLOCK_LEASE_SECONDS = 90
 
 
 def validate_target_temperature(value):
@@ -460,6 +468,157 @@ def acknowledge_controller_control(
     state.acknowledged_at = datetime.now(timezone.utc)
 
     return True
+
+
+# ==========================================
+# CANDLING HEATER INTERLOCK
+# ==========================================
+
+def _as_utc(value):
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
+def _candling_inhibit_is_active(state, now=None):
+    if state is None or not state.requested_inhibit or state.requested_until is None:
+        return False
+    now = now or datetime.now(timezone.utc)
+    expires_at = _as_utc(state.requested_until)
+    return expires_at is not None and expires_at > now
+
+
+def get_candling_interlock_state():
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if state is not None:
+        return state
+
+    state = CandlingInterlockState(
+        id=1,
+        requested_inhibit=False,
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.session.add(state)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        state = CandlingInterlockState.query.filter_by(id=1).first()
+        if state is None:
+            raise
+    return state
+
+
+def serialize_candling_interlock_state(state):
+    if state is None:
+        return None
+
+    now = datetime.now(timezone.utc)
+    active = _candling_inhibit_is_active(state, now)
+    acknowledged = (
+        state.request_id is not None
+        and state.acknowledged_request_id == state.request_id
+        and state.acknowledged_inhibit is active
+        and state.acknowledged_device_id is not None
+        and (not active or state.heater_output_command_off is True)
+    )
+
+    return {
+        "request_id": state.request_id,
+        "inhibit": active,
+        "lease_ms": CANDLING_INTERLOCK_LEASE_MS,
+        "acknowledged": acknowledged,
+        "acknowledged_request_id": state.acknowledged_request_id,
+        "acknowledged_inhibit": state.acknowledged_inhibit,
+        "acknowledged_device_id": state.acknowledged_device_id,
+        "heater_output_command_off": state.heater_output_command_off,
+        "requested_until": (
+            normalize_timestamp(state.requested_until)
+            if state.requested_until is not None else None
+        ),
+        "updated_at": normalize_timestamp(state.updated_at),
+        "acknowledged_at": (
+            normalize_timestamp(state.acknowledged_at)
+            if state.acknowledged_at is not None else None
+        ),
+    }
+
+
+def request_candling_heater_inhibit(lease_seconds=DEFAULT_CANDLING_INTERLOCK_LEASE_SECONDS):
+    if isinstance(lease_seconds, bool) or not isinstance(lease_seconds, int):
+        raise ValueError("lease_seconds must be an integer.")
+    if not 30 <= lease_seconds <= 120:
+        raise ValueError("Candling interlock lease must be between 30 and 120 seconds.")
+
+    state = get_candling_interlock_state()
+    now = datetime.now(timezone.utc)
+    state.request_id = uuid4().hex
+    state.requested_inhibit = True
+    state.requested_until = now + timedelta(seconds=lease_seconds)
+    state.acknowledged_request_id = None
+    state.acknowledged_inhibit = None
+    state.acknowledged_device_id = None
+    state.heater_output_command_off = None
+    state.acknowledged_at = None
+    state.updated_at = now
+    db.session.commit()
+    return state
+
+
+def release_candling_heater_inhibit(request_id):
+    state = get_candling_interlock_state()
+    if not isinstance(request_id, str) or state.request_id != request_id:
+        return False
+
+    state.requested_inhibit = False
+    state.requested_until = None
+    state.updated_at = datetime.now(timezone.utc)
+    db.session.commit()
+    return True
+
+
+def acknowledge_candling_interlock(
+    device_id,
+    request_id,
+    inhibit,
+    heater_output_command_off
+):
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if state is None or state.request_id != request_id:
+        return False
+
+    expected_inhibit = _candling_inhibit_is_active(state)
+    if expected_inhibit is not inhibit:
+        return False
+
+    # For an active inhibit, require the firmware to confirm that its heater
+    # output command has been forced OFF before the Pi may enable candling.
+    if inhibit and not heater_output_command_off:
+        return False
+
+    state.acknowledged_request_id = request_id
+    state.acknowledged_inhibit = inhibit
+    state.acknowledged_device_id = device_id
+    state.heater_output_command_off = heater_output_command_off
+    state.acknowledged_at = datetime.now(timezone.utc)
+    db.session.commit()
+    return True
+
+
+def candling_interlock_acknowledged(request_id, inhibit, device_id):
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if state is None or state.request_id != request_id:
+        return False
+
+    serialized = serialize_candling_interlock_state(state)
+    return bool(
+        serialized
+        and serialized["inhibit"] is inhibit
+        and serialized["acknowledged"]
+        and state.acknowledged_device_id == device_id
+    )
 
 
 # ==========================================

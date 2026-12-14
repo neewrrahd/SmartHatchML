@@ -684,3 +684,74 @@ class ControllerControlState(db.Model):
             name="check_controller_acknowledged_manual_command"
         ),
     )
+
+
+# ==========================================
+# TEMPORARY CANDLING HEATER INTERLOCK
+# ==========================================
+
+class CandlingInterlockState(db.Model):
+    """Persistent desired and acknowledged ESP32 candling-inhibit state."""
+
+    __tablename__ = "candling_interlock_state"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    request_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    requested_inhibit = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False
+    )
+
+    requested_until = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    acknowledged_request_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    acknowledged_inhibit = db.Column(
+        db.Boolean,
+        nullable=True
+    )
+
+    acknowledged_device_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    heater_output_command_off = db.Column(
+        db.Boolean,
+        nullable=True
+    )
+
+    updated_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    acknowledged_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "request_id IS NULL OR length(request_id) BETWEEN 1 AND 64",
+            name="check_candling_interlock_request_id"
+        ),
+        CheckConstraint(
+            "acknowledged_request_id IS NULL OR "
+            "length(acknowledged_request_id) BETWEEN 1 AND 64",
+            name="check_candling_interlock_ack_request_id"
+        ),
+    )
