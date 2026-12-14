@@ -6,99 +6,147 @@
 namespace SmartHatch {
 
 namespace {
-constexpr uint32_t MIN_LEASE_MS = 1000UL;
-constexpr uint32_t MAX_LEASE_MS = 120000UL;
-constexpr size_t MAX_REQUEST_ID_LENGTH = 64;
+constexpr size_t REQUEST_ID_LENGTH = 32;
+
+bool isLowerHexRequestId(const char* value) {
+    if (value == nullptr || std::strlen(value) != REQUEST_ID_LENGTH) {
+        return false;
+    }
+
+    for (size_t index = 0; index < REQUEST_ID_LENGTH; ++index) {
+        const char character = value[index];
+        const bool digit = character >= '0' && character <= '9';
+        const bool lowerHex = character >= 'a' && character <= 'f';
+        if (!digit && !lowerHex) {
+            return false;
+        }
+    }
+
+    return true;
+}
 }
 
 CandlingInterlock::CandlingInterlock()
     : requestId_{0},
+      revision_(0),
       hasRequest_(false),
       active_(false),
-      lastRefreshMs_(0),
-      leaseDurationMs_(0) {
+      synchronized_(false),
+      serverAcknowledged_(false) {
 }
 
 bool CandlingInterlock::applyCommand(
     const char* requestId,
+    uint32_t revision,
     bool inhibit,
-    uint32_t nowMs,
-    uint32_t leaseDurationMs,
     bool* stateChanged
 ) {
     if (stateChanged != nullptr) {
         *stateChanged = false;
     }
 
-    if (requestId == nullptr) {
+    if (!isLowerHexRequestId(requestId) || revision == 0) {
+        invalidateAuthorization();
         return false;
     }
 
-    const size_t length = std::strlen(requestId);
-    if (length == 0 || length > MAX_REQUEST_ID_LENGTH) {
-        return false;
-    }
-
-    if (leaseDurationMs < MIN_LEASE_MS || leaseDurationMs > MAX_LEASE_MS) {
-        return false;
-    }
-
-    // Expire the previous request before comparing the incoming state.
-    update(nowMs);
-
-    const bool requestChanged =
-        !hasRequest_ || std::strcmp(requestId_, requestId) != 0;
-    const bool inhibitChanged = active_ != inhibit;
-
-    if (requestChanged) {
-        std::memcpy(requestId_, requestId, length + 1);
+    if (!synchronized_) {
+        std::memcpy(requestId_, requestId, REQUEST_ID_LENGTH + 1);
+        revision_ = revision;
         hasRequest_ = true;
+        active_ = inhibit;
+        synchronized_ = true;
+        serverAcknowledged_ = false;
+
+        if (stateChanged != nullptr) {
+            *stateChanged = true;
+        }
+        return true;
     }
 
+    if (revision < revision_) {
+        invalidateAuthorization();
+        return false;
+    }
+
+    const bool sameRequest =
+        hasRequest_ && std::strcmp(requestId_, requestId) == 0;
+
+    if (revision == revision_) {
+        // An identical poll is idempotent. Conflicting data for the same
+        // revision is a protocol fault: latch the heater output OFF until a
+        // newer, valid server revision is received.
+        if (sameRequest && active_ == inhibit) {
+            return true;
+        }
+
+        active_ = true;
+        serverAcknowledged_ = false;
+        if (stateChanged != nullptr) {
+            *stateChanged = true;
+        }
+        return false;
+    }
+
+    // Never let an old/different request release the currently active latch.
+    // The Pi increments the revision but retains the same request ID for the
+    // explicit release transition.
+    if (active_ && !inhibit && !sameRequest) {
+        invalidateAuthorization();
+        return false;
+    }
+
+    const bool changed =
+        !sameRequest || active_ != inhibit || revision_ != revision;
+
+    std::memcpy(requestId_, requestId, REQUEST_ID_LENGTH + 1);
+    revision_ = revision;
+    hasRequest_ = true;
     active_ = inhibit;
-
-    if (inhibit) {
-        lastRefreshMs_ = nowMs;
-        leaseDurationMs_ = leaseDurationMs;
-    } else {
-        lastRefreshMs_ = 0;
-        leaseDurationMs_ = 0;
-    }
+    synchronized_ = true;
+    serverAcknowledged_ = false;
 
     if (stateChanged != nullptr) {
-        *stateChanged = requestChanged || inhibitChanged;
+        *stateChanged = changed;
     }
 
     return true;
-}
-
-bool CandlingInterlock::update(uint32_t nowMs) {
-    if (!active_) {
-        return false;
-    }
-
-    // Unsigned subtraction safely handles millis() rollover.
-    if (static_cast<uint32_t>(nowMs - lastRefreshMs_) <= leaseDurationMs_) {
-        return false;
-    }
-
-    active_ = false;
-    lastRefreshMs_ = 0;
-    leaseDurationMs_ = 0;
-    return true;
-}
-
-bool CandlingInterlock::isActive(uint32_t nowMs) {
-    update(nowMs);
-    return active_;
 }
 
 bool CandlingInterlock::isActive() const {
+    // Fail closed after reset until the current server state is accepted and
+    // the Raspberry Pi has confirmed the ESP32's acknowledgement.
+    return !synchronized_ || !serverAcknowledged_ || active_;
+}
+
+bool CandlingInterlock::requestedInhibit() const {
     return active_;
+}
+
+bool CandlingInterlock::isSynchronized() const {
+    return synchronized_;
+}
+
+bool CandlingInterlock::isServerAcknowledged() const {
+    return serverAcknowledged_;
+}
+
+void CandlingInterlock::setServerAcknowledged(bool acknowledged) {
+    serverAcknowledged_ = synchronized_ && acknowledged;
+}
+
+void CandlingInterlock::invalidateAuthorization() {
+    // Preserve the high-water revision and requested state. Only a valid
+    // server response plus a fresh acknowledgement may reopen the gate.
+    serverAcknowledged_ = false;
 }
 
 bool CandlingInterlock::hasRequest() const {
     return hasRequest_;
+}
+
+uint32_t CandlingInterlock::revision() const {
+    return revision_;
 }
 
 const char* CandlingInterlock::requestId() const {

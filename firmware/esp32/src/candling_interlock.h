@@ -5,39 +5,50 @@
 
 namespace SmartHatch {
 
-// A short-lived, independent heater-output inhibit controlled by the
-// Raspberry Pi. It does not modify thermostat mode, setpoint, hysteresis,
-// or the manual command lease.
+// Persistent, revisioned heater-output inhibit synchronized with the
+// Raspberry Pi. The inhibit has no local timeout. On every ESP32 boot the
+// controller remains inhibited until it accepts the current server state and
+// the Raspberry Pi confirms the acknowledgement for that exact revision.
 class CandlingInterlock {
 public:
     CandlingInterlock();
 
-    // Apply a server command. Returns false for invalid input. When accepted,
-    // stateChanged reports whether the request ID or inhibit state changed.
-    // Repeated active commands renew the local lease.
+    // Apply protocol-v2 server state. Revisions must increase monotonically.
+    // A release of an active inhibit must use the same request ID.
     bool applyCommand(
         const char* requestId,
+        uint32_t revision,
         bool inhibit,
-        uint32_t nowMs,
-        uint32_t leaseDurationMs,
         bool* stateChanged = nullptr
     );
 
-    // Expire an active inhibit when its local communication lease elapses.
-    // Returns true only when expiration changed the state.
-    bool update(uint32_t nowMs);
-
-    bool isActive(uint32_t nowMs);
+    // Effective output gate: true until synchronized and acknowledged,
+    // or while a candling inhibit is active.
     bool isActive() const;
+
+    // The server's desired inhibit state, excluding startup/ACK gating.
+    bool requestedInhibit() const;
+
+    bool isSynchronized() const;
+    bool isServerAcknowledged() const;
+    void setServerAcknowledged(bool acknowledged);
+
+    // Revoke authorization without forgetting the last accepted revision.
+    // This closes the output gate while preventing an older response from
+    // being accepted as a fresh startup synchronization.
+    void invalidateAuthorization();
+
     bool hasRequest() const;
+    uint32_t revision() const;
     const char* requestId() const;
 
 private:
     char requestId_[65];
+    uint32_t revision_;
     bool hasRequest_;
     bool active_;
-    uint32_t lastRefreshMs_;
-    uint32_t leaseDurationMs_;
+    bool synchronized_;
+    bool serverAcknowledged_;
 };
 
 }

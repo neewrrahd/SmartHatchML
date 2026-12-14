@@ -5,6 +5,7 @@
 #include "heater_controller.h"
 #include "command_lease.h"
 #include "candling_interlock.h"
+#include "candling_interlock_protocol.h"
 
 using namespace SmartHatch;
 
@@ -17,7 +18,6 @@ static HeaterConfig config = {
     37.50f,
     0.50f,
     39.00f,
-    true,
     true
 };
 
@@ -90,6 +90,18 @@ void test_cold_temperature_turns_heater_on() {
     HeaterResult result = evaluate(31.00f);
 
     TEST_ASSERT_TRUE(result.commandOn);
+}
+
+
+void test_automatic_thermostat_does_not_depend_on_network_state() {
+    // The thermostat module has no Wi-Fi or server dependency. A valid local
+    // sensor sample must produce the same automatic demand on its own.
+    HeaterResult result = evaluate(37.20f, false, true);
+    TEST_ASSERT_TRUE(result.commandOn);
+    TEST_ASSERT_EQUAL_INT(
+        static_cast<int>(HeaterStatus::AutomaticControl),
+        static_cast<int>(result.status)
+    );
 }
 
 
@@ -172,7 +184,7 @@ void test_temperature_just_below_cutoff_is_not_overtemperature() {
     TEST_ASSERT_FALSE(result.commandOn);
 
     TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::AutomaticSimulation),
+        static_cast<int>(HeaterStatus::AutomaticControl),
         static_cast<int>(result.status)
     );
 }
@@ -292,32 +304,6 @@ void test_disabled_automatic_mode() {
 }
 
 
-void test_simulation_disabled() {
-
-    HeaterConfig disabledConfig = config;
-
-    disabledConfig.simulationEnabled = false;
-
-    HeaterInput input = {
-        31.00f,
-        true,
-        false,
-        false,
-        false
-    };
-
-    HeaterResult result = evaluateHeater(
-        disabledConfig,
-        input
-    );
-
-    TEST_ASSERT_FALSE(result.commandOn);
-
-    TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::SimulationDisabled),
-        static_cast<int>(result.status)
-    );
-}
 
 
 // ==========================================================
@@ -330,7 +316,7 @@ void test_manual_mode_requests_heater_on() {
 
     TEST_ASSERT_TRUE(result.commandOn);
     TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(HeaterStatus::ManualControl),
         static_cast<int>(result.status)
     );
 }
@@ -342,7 +328,7 @@ void test_manual_mode_requests_heater_off() {
 
     TEST_ASSERT_FALSE(result.commandOn);
     TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(HeaterStatus::ManualControl),
         static_cast<int>(result.status)
     );
 }
@@ -379,41 +365,19 @@ void test_manual_on_obeys_thermostat_upper_threshold() {
 
     TEST_ASSERT_FALSE(result.commandOn);
     TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::ManualSimulation),
+        static_cast<int>(HeaterStatus::ManualControl),
         static_cast<int>(result.status)
     );
 }
 
 
-void test_manual_mode_remains_disabled_when_simulation_is_disabled() {
-
-    HeaterConfig disabledConfig = config;
-    disabledConfig.simulationEnabled = false;
-    disabledConfig.automaticMode = false;
-
-    HeaterInput input = {
-        31.00f,
-        true,
-        false,
-        true,
-        true
-    };
-
-    HeaterResult result = evaluateHeater(disabledConfig, input);
-
-    TEST_ASSERT_FALSE(result.commandOn);
-    TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::SimulationDisabled),
-        static_cast<int>(result.status)
-    );
-}
 
 
-void test_manual_simulation_status_name() {
+void test_manual_control_status_name() {
 
     TEST_ASSERT_EQUAL_STRING(
-        "manual_simulation",
-        getStatusName(HeaterStatus::ManualSimulation)
+        "manual_control",
+        getStatusName(HeaterStatus::ManualControl)
     );
 }
 
@@ -585,7 +549,7 @@ void test_control_returns_to_automatic_after_temperature_falls() {
     TEST_ASSERT_TRUE(result.commandOn);
 
     TEST_ASSERT_EQUAL_INT(
-        static_cast<int>(HeaterStatus::AutomaticSimulation),
+        static_cast<int>(HeaterStatus::AutomaticControl),
         static_cast<int>(result.status)
     );
 }
@@ -749,7 +713,7 @@ void test_manual_off_can_rearm_after_wifi_loss() {
 // ==========================================================
 
 void test_manual_custom_target_and_39_cutoff() {
-    HeaterConfig manual = {38.0f, 0.5f, 39.0f, true, false};
+    HeaterConfig manual = {38.0f, 0.5f, 39.0f, false};
     HeaterInput input = {37.75f, true, false, true, true};
     TEST_ASSERT_TRUE(evaluateHeater(manual, input).commandOn);
     input.temperatureC = 38.0f;
@@ -774,129 +738,465 @@ void test_manual_custom_target_and_39_cutoff() {
 
 
 // ==========================================================
-// CANDLING HEATER INTERLOCK
+// CANDLING HEATER INTERLOCK - PROTOCOL V2
 // ==========================================================
 
-void test_candling_inhibit_is_accepted_and_active() {
+void test_startup_gate_inhibits_until_server_synchronization() {
     CandlingInterlock interlock;
     bool changed = false;
+
+    TEST_ASSERT_FALSE(interlock.isSynchronized());
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_FALSE(interlock.hasRequest());
 
     TEST_ASSERT_TRUE(interlock.applyCommand(
         "0123456789abcdef0123456789abcdef",
-        true,
-        1000UL,
-        95000UL,
+        1U,
+        false,
         &changed
     ));
 
     TEST_ASSERT_TRUE(changed);
-    TEST_ASSERT_TRUE(interlock.isActive(1001UL));
+    TEST_ASSERT_TRUE(interlock.isSynchronized());
+    TEST_ASSERT_FALSE(interlock.isServerAcknowledged());
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_FALSE(interlock.requestedInhibit());
+    TEST_ASSERT_EQUAL_UINT32(1U, interlock.revision());
+
+    // The startup output gate opens only after the Pi records the ACK.
+    interlock.setServerAcknowledged(true);
+    TEST_ASSERT_TRUE(interlock.isServerAcknowledged());
+    TEST_ASSERT_FALSE(interlock.isActive());
 }
 
-void test_repeated_candling_inhibit_renews_lease() {
+void test_server_acknowledgement_is_required_to_open_output_gate() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "22222222222222222222222222222222",
+        11U,
+        false,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isSynchronized());
+    TEST_ASSERT_TRUE(interlock.isActive());
+
+    interlock.setServerAcknowledged(false);
+    TEST_ASSERT_TRUE(interlock.isActive());
+
+    interlock.setServerAcknowledged(true);
+    TEST_ASSERT_FALSE(interlock.isActive());
+}
+
+
+void test_active_candling_inhibit_remains_latched_without_timeout() {
     CandlingInterlock interlock;
     bool changed = false;
 
     TEST_ASSERT_TRUE(interlock.applyCommand(
         "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        2U,
         true,
-        1000UL,
-        95000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(changed);
+    TEST_ASSERT_TRUE(interlock.isSynchronized());
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_TRUE(interlock.requestedInhibit());
+
+    // There is deliberately no millis-based expiry in protocol v2.
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_TRUE(interlock.requestedInhibit());
+}
+
+void test_repeated_identical_revision_is_idempotent() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        3U,
+        true,
         &changed
     ));
     TEST_ASSERT_TRUE(changed);
 
     TEST_ASSERT_TRUE(interlock.applyCommand(
-        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        3U,
         true,
-        90000UL,
-        95000UL,
         &changed
     ));
     TEST_ASSERT_FALSE(changed);
-    TEST_ASSERT_TRUE(interlock.isActive(180000UL));
+    TEST_ASSERT_TRUE(interlock.isActive());
 }
 
-void test_candling_release_clears_inhibit() {
-    CandlingInterlock interlock;
-    bool changed = false;
-
-    TEST_ASSERT_TRUE(interlock.applyCommand(
-        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        true,
-        1000UL,
-        95000UL,
-        &changed
-    ));
-    TEST_ASSERT_TRUE(interlock.isActive(1001UL));
-
-    TEST_ASSERT_TRUE(interlock.applyCommand(
-        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-        false,
-        2000UL,
-        95000UL,
-        &changed
-    ));
-
-    TEST_ASSERT_TRUE(changed);
-    TEST_ASSERT_FALSE(interlock.isActive(2001UL));
-}
-
-void test_candling_inhibit_expires_after_lease() {
+void test_matching_newer_revision_explicitly_releases_inhibit() {
     CandlingInterlock interlock;
     bool changed = false;
 
     TEST_ASSERT_TRUE(interlock.applyCommand(
         "cccccccccccccccccccccccccccccccc",
+        4U,
         true,
-        1000UL,
-        5000UL,
+        &changed
+    ));
+    TEST_ASSERT_TRUE(interlock.isActive());
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "cccccccccccccccccccccccccccccccc",
+        5U,
+        false,
         &changed
     ));
 
-    TEST_ASSERT_TRUE(interlock.isActive(5999UL));
-    TEST_ASSERT_TRUE(interlock.update(6001UL));
+    TEST_ASSERT_TRUE(changed);
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_FALSE(interlock.requestedInhibit());
+    TEST_ASSERT_EQUAL_UINT32(5U, interlock.revision());
+
+    // A release revision does not resume the thermostat until the Pi has
+    // acknowledged that exact revision.
+    interlock.setServerAcknowledged(true);
     TEST_ASSERT_FALSE(interlock.isActive());
 }
 
-void test_candling_inhibit_lease_handles_millis_rollover() {
+void test_stale_or_mismatched_release_cannot_clear_active_inhibit() {
     CandlingInterlock interlock;
     bool changed = false;
-    const uint32_t start = 0xFFFFFF00UL;
 
     TEST_ASSERT_TRUE(interlock.applyCommand(
         "dddddddddddddddddddddddddddddddd",
+        6U,
         true,
-        start,
-        2000UL,
-        &changed
-    ));
-
-    TEST_ASSERT_TRUE(interlock.isActive(start + 1500UL));
-    TEST_ASSERT_FALSE(interlock.isActive(start + 2500UL));
-}
-
-void test_candling_interlock_rejects_invalid_request() {
-    CandlingInterlock interlock;
-    bool changed = false;
-
-    TEST_ASSERT_FALSE(interlock.applyCommand(
-        "",
-        true,
-        1000UL,
-        95000UL,
         &changed
     ));
 
     TEST_ASSERT_FALSE(interlock.applyCommand(
         "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
-        true,
-        1000UL,
-        500UL,
+        7U,
+        false,
         &changed
     ));
 
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_TRUE(interlock.requestedInhibit());
+    TEST_ASSERT_EQUAL_UINT32(6U, interlock.revision());
+    TEST_ASSERT_EQUAL_STRING(
+        "dddddddddddddddddddddddddddddddd",
+        interlock.requestId()
+    );
+}
+
+void test_older_revision_is_rejected() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "ffffffffffffffffffffffffffffffff",
+        9U,
+        true,
+        &changed
+    ));
+
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "11111111111111111111111111111111",
+        8U,
+        false,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_EQUAL_UINT32(9U, interlock.revision());
+}
+
+void test_same_revision_conflicting_state_is_rejected() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "1234567890abcdef1234567890abcdef",
+        10U,
+        true,
+        &changed
+    ));
+
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "1234567890abcdef1234567890abcdef",
+        10U,
+        false,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isActive());
+}
+
+void test_same_revision_conflict_fails_closed_from_inactive_state() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "33333333333333333333333333333333",
+        12U,
+        false,
+        &changed
+    ));
+    interlock.setServerAcknowledged(true);
     TEST_ASSERT_FALSE(interlock.isActive());
+
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "33333333333333333333333333333333",
+        12U,
+        true,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_TRUE(interlock.requestedInhibit()); // Fault latches active.
+}
+
+
+void test_interlock_rejects_invalid_request_ids_and_zero_revision() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_FALSE(interlock.applyCommand("", 1U, true, &changed));
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "not-a-uuid",
+        1U,
+        true,
+        &changed
+    ));
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "0123456789abcdef0123456789abcdef",
+        0U,
+        true,
+        &changed
+    ));
+
+    TEST_ASSERT_FALSE(interlock.isSynchronized());
+    TEST_ASSERT_TRUE(interlock.isActive());
+}
+
+static SmartHatch::CandlingInterlockResponseFields makeValidInterlockResponseFields() {
+    SmartHatch::CandlingInterlockResponseFields fields = {};
+    fields.present = true;
+
+    fields.protocolVersionValid = true;
+    fields.protocolVersion = 2U;
+
+    fields.requestIdValid = true;
+    fields.requestId = "0123456789abcdef0123456789abcdef";
+
+    fields.revisionValid = true;
+    fields.revision = 17U;
+
+    fields.inhibitValid = true;
+    fields.inhibit = false;
+
+    fields.acknowledgedValid = true;
+    fields.acknowledged = false;
+
+    return fields;
+}
+
+void test_interlock_response_requires_complete_desired_state() {
+    SmartHatch::ValidatedCandlingInterlockState validated = {};
+    SmartHatch::CandlingInterlockResponseFields fields =
+        makeValidInterlockResponseFields();
+
+    fields.present = false;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.protocolVersionValid = false;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.requestIdValid = false;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.revisionValid = false;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.inhibitValid = false;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+}
+
+void test_interlock_response_rejects_wrong_protocol_invalid_id_and_zero_revision() {
+    SmartHatch::ValidatedCandlingInterlockState validated = {};
+    SmartHatch::CandlingInterlockResponseFields fields =
+        makeValidInterlockResponseFields();
+
+    fields.protocolVersion = 1U;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.requestId = "0123456789ABCDEF0123456789ABCDEF";
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+
+    fields = makeValidInterlockResponseFields();
+    fields.revision = 0U;
+    TEST_ASSERT_FALSE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+}
+
+void test_interlock_acknowledgement_requires_exact_matching_fields() {
+    SmartHatch::ValidatedCandlingInterlockState validated = {};
+    SmartHatch::CandlingInterlockResponseFields fields =
+        makeValidInterlockResponseFields();
+
+    fields.acknowledged = true;
+    fields.acknowledgedRequestIdValid = true;
+    fields.acknowledgedRequestId = fields.requestId;
+    fields.acknowledgedRevisionValid = true;
+    fields.acknowledgedRevision = fields.revision;
+    fields.acknowledgedInhibitValid = true;
+    fields.acknowledgedInhibit = fields.inhibit;
+    fields.acknowledgedDeviceIdValid = true;
+    fields.acknowledgedDeviceId = "SMARTHATCH_ESP32_001";
+
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_TRUE(validated.acknowledgementMatches);
+
+    fields.acknowledgedRevision = fields.revision - 1U;
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+
+    fields.acknowledgedRevision = fields.revision;
+    fields.acknowledgedRequestId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+
+    fields.acknowledgedRequestId = fields.requestId;
+    fields.acknowledgedInhibit = true;
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+
+    fields.acknowledgedInhibit = fields.inhibit;
+    fields.acknowledgedDeviceId = "OTHER_DEVICE";
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+}
+
+void test_interlock_acknowledgement_rejects_missing_or_wrongly_typed_fields() {
+    SmartHatch::ValidatedCandlingInterlockState validated = {};
+    SmartHatch::CandlingInterlockResponseFields fields =
+        makeValidInterlockResponseFields();
+
+    fields.acknowledged = true;
+    fields.acknowledgedRequestIdValid = true;
+    fields.acknowledgedRequestId = fields.requestId;
+    fields.acknowledgedRevisionValid = true;
+    fields.acknowledgedRevision = fields.revision;
+    fields.acknowledgedInhibitValid = true;
+    fields.acknowledgedInhibit = fields.inhibit;
+    fields.acknowledgedDeviceIdValid = true;
+    fields.acknowledgedDeviceId = "SMARTHATCH_ESP32_001";
+
+    fields.acknowledgedInhibitValid = false;
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+
+    fields.acknowledgedInhibitValid = true;
+    fields.acknowledgedRevisionValid = false;
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+
+    fields.acknowledgedRevisionValid = true;
+    fields.acknowledgedRequestIdValid = false;
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+}
+
+void test_unacknowledged_interlock_state_does_not_require_null_ack_metadata() {
+    SmartHatch::ValidatedCandlingInterlockState validated = {};
+    SmartHatch::CandlingInterlockResponseFields fields =
+        makeValidInterlockResponseFields();
+
+    fields.acknowledged = false;
+    fields.acknowledgedRequestIdValid = false;
+    fields.acknowledgedRevisionValid = false;
+    fields.acknowledgedInhibitValid = false;
+    fields.acknowledgedDeviceIdValid = false;
+
+    TEST_ASSERT_TRUE(SmartHatch::validateCandlingInterlockResponse(
+        fields, "SMARTHATCH_ESP32_001", 2U, &validated
+    ));
+    TEST_ASSERT_FALSE(validated.acknowledgementMatches);
+    TEST_ASSERT_EQUAL_UINT32(17U, validated.revision);
+}
+
+void test_invalidating_interlock_authorization_closes_gate_and_preserves_revision() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "44444444444444444444444444444444",
+        21U,
+        false,
+        &changed
+    ));
+    interlock.setServerAcknowledged(true);
+    TEST_ASSERT_FALSE(interlock.isActive());
+
+    interlock.invalidateAuthorization();
+
+    TEST_ASSERT_TRUE(interlock.isSynchronized());
+    TEST_ASSERT_TRUE(interlock.hasRequest());
+    TEST_ASSERT_FALSE(interlock.isServerAcknowledged());
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_EQUAL_UINT32(21U, interlock.revision());
+    TEST_ASSERT_EQUAL_STRING(
+        "44444444444444444444444444444444",
+        interlock.requestId()
+    );
+
+    // A stale response cannot restore authorization after invalidation.
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "44444444444444444444444444444444",
+        20U,
+        false,
+        &changed
+    ));
+    TEST_ASSERT_TRUE(interlock.isActive());
+    TEST_ASSERT_FALSE(interlock.isServerAcknowledged());
 }
 
 
@@ -910,6 +1210,7 @@ void setup() {
     // BASIC TEMPERATURE CONTROL
 
     RUN_TEST(test_cold_temperature_turns_heater_on);
+    RUN_TEST(test_automatic_thermostat_does_not_depend_on_network_state);
     RUN_TEST(test_temperature_below_lower_threshold);
     RUN_TEST(test_exact_lower_threshold_turns_heater_on);
     RUN_TEST(test_temperature_above_lower_threshold_retains_off);
@@ -938,7 +1239,6 @@ void setup() {
     // OPERATING MODES
 
     RUN_TEST(test_disabled_automatic_mode);
-    RUN_TEST(test_simulation_disabled);
 
 
     // MANUAL MODE
@@ -949,8 +1249,7 @@ void setup() {
     RUN_TEST(test_manual_on_is_blocked_when_sensor_is_invalid);
     RUN_TEST(test_manual_on_obeys_thermostat_upper_threshold);
     RUN_TEST(test_manual_custom_target_and_39_cutoff);
-    RUN_TEST(test_manual_mode_remains_disabled_when_simulation_is_disabled);
-    RUN_TEST(test_manual_simulation_status_name);
+    RUN_TEST(test_manual_control_status_name);
 
 
     // CONFIGURATION VALIDATION
@@ -984,14 +1283,24 @@ void setup() {
     RUN_TEST(test_upper_threshold_calculation);
 
 
-    // CANDLING HEATER INTERLOCK
+    // CANDLING HEATER INTERLOCK - PROTOCOL V2
 
-    RUN_TEST(test_candling_inhibit_is_accepted_and_active);
-    RUN_TEST(test_repeated_candling_inhibit_renews_lease);
-    RUN_TEST(test_candling_release_clears_inhibit);
-    RUN_TEST(test_candling_inhibit_expires_after_lease);
-    RUN_TEST(test_candling_inhibit_lease_handles_millis_rollover);
-    RUN_TEST(test_candling_interlock_rejects_invalid_request);
+    RUN_TEST(test_startup_gate_inhibits_until_server_synchronization);
+    RUN_TEST(test_server_acknowledgement_is_required_to_open_output_gate);
+    RUN_TEST(test_active_candling_inhibit_remains_latched_without_timeout);
+    RUN_TEST(test_repeated_identical_revision_is_idempotent);
+    RUN_TEST(test_matching_newer_revision_explicitly_releases_inhibit);
+    RUN_TEST(test_stale_or_mismatched_release_cannot_clear_active_inhibit);
+    RUN_TEST(test_older_revision_is_rejected);
+    RUN_TEST(test_same_revision_conflicting_state_is_rejected);
+    RUN_TEST(test_same_revision_conflict_fails_closed_from_inactive_state);
+    RUN_TEST(test_interlock_rejects_invalid_request_ids_and_zero_revision);
+    RUN_TEST(test_interlock_response_requires_complete_desired_state);
+    RUN_TEST(test_interlock_response_rejects_wrong_protocol_invalid_id_and_zero_revision);
+    RUN_TEST(test_interlock_acknowledgement_requires_exact_matching_fields);
+    RUN_TEST(test_interlock_acknowledgement_rejects_missing_or_wrongly_typed_fields);
+    RUN_TEST(test_unacknowledged_interlock_state_does_not_require_null_ack_metadata);
+    RUN_TEST(test_invalidating_interlock_authorization_closes_gate_and_preserves_revision);
 
 
     // MANUAL COMMAND LEASE INVALIDATION

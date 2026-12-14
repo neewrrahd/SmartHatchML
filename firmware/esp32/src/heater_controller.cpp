@@ -7,14 +7,11 @@ namespace SmartHatch {
 static const float SENSOR_MIN_TEMPERATURE_C = -40.0f;
 static const float SENSOR_MAX_TEMPERATURE_C = 125.0f;
 
-
 // ==========================================================
 // CONFIGURATION VALIDATION
 // ==========================================================
 
 bool isHeaterConfigValid(const HeaterConfig& config) {
-
-    // Reject NaN and infinite configuration values.
     if (
         !isfinite(config.targetTemperatureC) ||
         !isfinite(config.hysteresisC) ||
@@ -23,7 +20,6 @@ bool isHeaterConfigValid(const HeaterConfig& config) {
         return false;
     }
 
-    // Target must remain within the sensor range.
     if (
         config.targetTemperatureC < SENSOR_MIN_TEMPERATURE_C ||
         config.targetTemperatureC > SENSOR_MAX_TEMPERATURE_C
@@ -31,24 +27,18 @@ bool isHeaterConfigValid(const HeaterConfig& config) {
         return false;
     }
 
-    // Hysteresis cannot be negative.
     if (config.hysteresisC < 0.0f) {
         return false;
     }
 
-    // Negative maximum temperature is invalid.
-    // Zero means the additional cutoff is disabled.
+    // Zero disables this additional software cutoff. A negative value is invalid.
     if (config.maximumTemperatureC < 0.0f) {
         return false;
     }
 
-    const float lowerThreshold =
-        getLowerThreshold(config);
+    const float lowerThreshold = getLowerThreshold(config);
+    const float upperThreshold = getUpperThreshold(config);
 
-    const float upperThreshold =
-        getUpperThreshold(config);
-
-    // Verify calculated thresholds.
     if (
         !isfinite(lowerThreshold) ||
         !isfinite(upperThreshold)
@@ -63,10 +53,9 @@ bool isHeaterConfigValid(const HeaterConfig& config) {
         return false;
     }
 
-    // If a maximum cutoff is configured,
-    // it must be above the heating OFF threshold.
+    // If a maximum cutoff is configured, it must be above the normal
+    // thermostat OFF threshold or the controller would be self-conflicting.
     if (config.maximumTemperatureC > 0.0f) {
-
         if (
             config.maximumTemperatureC > SENSOR_MAX_TEMPERATURE_C ||
             config.maximumTemperatureC <= upperThreshold
@@ -78,24 +67,17 @@ bool isHeaterConfigValid(const HeaterConfig& config) {
     return true;
 }
 
-
 // ==========================================================
 // TEMPERATURE THRESHOLDS
 // ==========================================================
 
 float getLowerThreshold(const HeaterConfig& config) {
-
-    return config.targetTemperatureC -
-           (config.hysteresisC / 2.0f);
+    return config.targetTemperatureC - (config.hysteresisC / 2.0f);
 }
-
 
 float getUpperThreshold(const HeaterConfig& config) {
-
-    return config.targetTemperatureC +
-           (config.hysteresisC / 2.0f);
+    return config.targetTemperatureC + (config.hysteresisC / 2.0f);
 }
-
 
 // ==========================================================
 // HEATER CONTROL EVALUATION
@@ -105,173 +87,93 @@ HeaterResult evaluateHeater(
     const HeaterConfig& config,
     const HeaterInput& input
 ) {
-
     HeaterResult result;
-
-    // Default condition is always OFF.
     result.commandOn = false;
-
     result.status = HeaterStatus::SensorUnavailable;
 
-
-    // ------------------------------------------------------
-    // 1. SIMULATION SAFETY
-    // ------------------------------------------------------
-
-    if (!config.simulationEnabled) {
-
-        result.status = HeaterStatus::SimulationDisabled;
-
-        return result;
-    }
-
-
-    // ------------------------------------------------------
-    // 2. OPERATING MODE
-    // ------------------------------------------------------
-
+    // 1. Operating mode / manual lease.
+    // A disabled manual lease must fail OFF. Automatic mode is local and
+    // does not require a server command or Wi-Fi connection.
     if (!config.automaticMode && !input.manualMode) {
-
         result.status = HeaterStatus::Disabled;
-
         return result;
     }
 
-
-    // ------------------------------------------------------
-    // 3. CONFIGURATION VALIDATION
-    // ------------------------------------------------------
-
+    // 2. Configuration validation.
     if (!isHeaterConfigValid(config)) {
-
         result.status = HeaterStatus::ConfigurationInvalid;
-
         return result;
     }
 
-
-    // ------------------------------------------------------
-    // 4. SENSOR VALIDATION
-    // ------------------------------------------------------
-
+    // 3. Sensor validation.
     if (
         !input.sensorValid ||
         !isfinite(input.temperatureC) ||
         input.temperatureC < SENSOR_MIN_TEMPERATURE_C ||
         input.temperatureC > SENSOR_MAX_TEMPERATURE_C
     ) {
-
         result.status = HeaterStatus::SensorUnavailable;
-
         return result;
     }
 
-
-    // ------------------------------------------------------
-    // 5. MAXIMUM TEMPERATURE PROTECTION
-    // ------------------------------------------------------
-
+    // 4. Provisional software overtemperature cutoff.
+    // This is not a substitute for independent physical thermal protection.
     if (
         config.maximumTemperatureC > 0.0f &&
         input.temperatureC >= config.maximumTemperatureC
     ) {
-
         result.commandOn = false;
-
         result.status = HeaterStatus::Overtemperature;
-
         return result;
     }
 
-
-    // ------------------------------------------------------
-    // 6. MANUAL SIMULATION CONTROL
-    // ------------------------------------------------------
-
-    // Manual ON enables the same thermostat; OFF overrides it.
+    // 5. Manual OFF overrides thermostat demand. Manual ON merely enables
+    // the same thermostat regulation used by Automatic mode.
     if (input.manualMode && !input.manualCommandOn) {
-        result.status = HeaterStatus::ManualSimulation;
+        result.status = HeaterStatus::ManualControl;
         return result;
     }
 
-
-    // ------------------------------------------------------
-    // 7. AUTOMATIC HYSTERESIS CONTROL
-    // ------------------------------------------------------
-
-    const float lowerThreshold =
-        getLowerThreshold(config);
-
-    const float upperThreshold =
-        getUpperThreshold(config);
-
-
-    // Temperature at or below lower threshold:
-    // Request heating ON.
+    // 6. Hysteresis thermostat.
+    const float lowerThreshold = getLowerThreshold(config);
+    const float upperThreshold = getUpperThreshold(config);
 
     if (input.temperatureC <= lowerThreshold) {
-
         result.commandOn = true;
-    }
-
-
-    // Temperature at or above upper threshold:
-    // Request heating OFF.
-
-    else if (input.temperatureC >= upperThreshold) {
-
+    } else if (input.temperatureC >= upperThreshold) {
         result.commandOn = false;
-    }
-
-
-    // Temperature inside hysteresis band:
-    // Preserve previous command.
-
-    else {
-
+    } else {
+        // Preserve the previous demand while inside the hysteresis band.
         result.commandOn = input.previousCommandOn;
     }
 
-
-    result.status = input.manualMode ? HeaterStatus::ManualSimulation
-                                     : HeaterStatus::AutomaticSimulation;
+    result.status = input.manualMode
+        ? HeaterStatus::ManualControl
+        : HeaterStatus::AutomaticControl;
 
     return result;
 }
-
 
 // ==========================================================
 // STATUS NAME
 // ==========================================================
 
 const char* getStatusName(HeaterStatus status) {
-
     switch (status) {
-
         case HeaterStatus::Initializing:
             return "initializing";
-
         case HeaterStatus::Disabled:
             return "disabled";
-
-        case HeaterStatus::SimulationDisabled:
-            return "simulation_disabled";
-
         case HeaterStatus::ConfigurationInvalid:
             return "configuration_invalid";
-
         case HeaterStatus::SensorUnavailable:
             return "sensor_unavailable";
-
         case HeaterStatus::Overtemperature:
             return "overtemperature";
-
-        case HeaterStatus::AutomaticSimulation:
-            return "automatic_simulation";
-
-        case HeaterStatus::ManualSimulation:
-            return "manual_simulation";
-
+        case HeaterStatus::AutomaticControl:
+            return "automatic_control";
+        case HeaterStatus::ManualControl:
+            return "manual_control";
         default:
             return "unknown";
     }
