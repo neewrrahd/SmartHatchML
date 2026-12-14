@@ -4,6 +4,7 @@
 
 #include "heater_controller.h"
 #include "command_lease.h"
+#include "candling_interlock.h"
 
 using namespace SmartHatch;
 
@@ -771,6 +772,134 @@ void test_manual_custom_target_and_39_cutoff() {
     TEST_ASSERT_FALSE(evaluateHeater(manual, input).commandOn);
 }
 
+
+// ==========================================================
+// CANDLING HEATER INTERLOCK
+// ==========================================================
+
+void test_candling_inhibit_is_accepted_and_active() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "0123456789abcdef0123456789abcdef",
+        true,
+        1000UL,
+        95000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(changed);
+    TEST_ASSERT_TRUE(interlock.isActive(1001UL));
+}
+
+void test_repeated_candling_inhibit_renews_lease() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        true,
+        1000UL,
+        95000UL,
+        &changed
+    ));
+    TEST_ASSERT_TRUE(changed);
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        true,
+        90000UL,
+        95000UL,
+        &changed
+    ));
+    TEST_ASSERT_FALSE(changed);
+    TEST_ASSERT_TRUE(interlock.isActive(180000UL));
+}
+
+void test_candling_release_clears_inhibit() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        true,
+        1000UL,
+        95000UL,
+        &changed
+    ));
+    TEST_ASSERT_TRUE(interlock.isActive(1001UL));
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+        false,
+        2000UL,
+        95000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(changed);
+    TEST_ASSERT_FALSE(interlock.isActive(2001UL));
+}
+
+void test_candling_inhibit_expires_after_lease() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "cccccccccccccccccccccccccccccccc",
+        true,
+        1000UL,
+        5000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isActive(5999UL));
+    TEST_ASSERT_TRUE(interlock.update(6001UL));
+    TEST_ASSERT_FALSE(interlock.isActive());
+}
+
+void test_candling_inhibit_lease_handles_millis_rollover() {
+    CandlingInterlock interlock;
+    bool changed = false;
+    const uint32_t start = 0xFFFFFF00UL;
+
+    TEST_ASSERT_TRUE(interlock.applyCommand(
+        "dddddddddddddddddddddddddddddddd",
+        true,
+        start,
+        2000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_TRUE(interlock.isActive(start + 1500UL));
+    TEST_ASSERT_FALSE(interlock.isActive(start + 2500UL));
+}
+
+void test_candling_interlock_rejects_invalid_request() {
+    CandlingInterlock interlock;
+    bool changed = false;
+
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "",
+        true,
+        1000UL,
+        95000UL,
+        &changed
+    ));
+
+    TEST_ASSERT_FALSE(interlock.applyCommand(
+        "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+        true,
+        1000UL,
+        500UL,
+        &changed
+    ));
+
+    TEST_ASSERT_FALSE(interlock.isActive());
+}
+
+
 void setup() {
 
     delay(2000);
@@ -853,6 +982,16 @@ void setup() {
 
     RUN_TEST(test_lower_threshold_calculation);
     RUN_TEST(test_upper_threshold_calculation);
+
+
+    // CANDLING HEATER INTERLOCK
+
+    RUN_TEST(test_candling_inhibit_is_accepted_and_active);
+    RUN_TEST(test_repeated_candling_inhibit_renews_lease);
+    RUN_TEST(test_candling_release_clears_inhibit);
+    RUN_TEST(test_candling_inhibit_expires_after_lease);
+    RUN_TEST(test_candling_inhibit_lease_handles_millis_rollover);
+    RUN_TEST(test_candling_interlock_rejects_invalid_request);
 
 
     // MANUAL COMMAND LEASE INVALIDATION

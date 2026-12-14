@@ -5,9 +5,11 @@
 #include <HTTPClient.h>
 #include <Adafruit_SHT4x.h>
 #include <math.h>
+#include <cstring>
 #include <ArduinoJson.h>
 #include "heater_controller.h"
 #include "command_lease.h"
+#include "candling_interlock.h"
 
 #include "secrets.h"
 
@@ -114,6 +116,16 @@ bool manualLeaseWarningLogged = false;
 bool manualOnRearmWarningLogged = false;
 
 bool simulatedHeaterCommandOn = false;
+
+// Independent candling inhibit. This gates the heater output request without
+// changing the thermostat's internal demand, operating mode, or setpoint.
+SmartHatch::CandlingInterlock candlingInterlock;
+bool candlingAcknowledgementPending = false;
+bool heaterOutputCommandOn = false;
+
+// The Raspberry Pi renews this lease while it is actively coordinating a
+// candling operation. If polling stops, the local inhibit expires.
+const uint32_t CANDLING_INTERLOCK_LEASE_MS = 95000UL;
 const char* heaterControlStatus = "initializing";
 unsigned long lastSuccessfulSampleMillis = 0;
 unsigned long lastHeaterStatusLog = 0;
@@ -508,13 +520,94 @@ const char* getControllerOperatingModeName() {
 }
 
 
+bool applyCandlingInterlockFromDocument(
+    StaticJsonDocument<2048>& document,
+    bool* acknowledgementRequired = nullptr
+) {
+    if (acknowledgementRequired != nullptr) {
+        *acknowledgementRequired = false;
+    }
+
+    JsonObject interlock = document["candling_interlock"].as<JsonObject>();
+    if (interlock.isNull()) {
+        return false;
+    }
+
+    const char* requestId = interlock["request_id"] | "";
+    if (requestId == nullptr || requestId[0] == '\0') {
+        return false;
+    }
+
+    if (!interlock["inhibit"].is<bool>()) {
+        Serial.println("Rejected candling interlock without a Boolean inhibit state.");
+        return false;
+    }
+
+    const bool inhibit = interlock["inhibit"].as<bool>();
+    const uint32_t leaseMs = interlock["lease_ms"] | CANDLING_INTERLOCK_LEASE_MS;
+    bool stateChanged = false;
+
+    if (!candlingInterlock.applyCommand(
+            requestId,
+            inhibit,
+            static_cast<uint32_t>(millis()),
+            leaseMs,
+            &stateChanged
+        )) {
+        Serial.println("Rejected invalid candling interlock request or lease.");
+        return false;
+    }
+
+    const bool serverAcknowledged = interlock["acknowledged"] | false;
+    const char* acknowledgedRequestId =
+        interlock["acknowledged_request_id"] | "";
+    const bool acknowledgedInhibit =
+        interlock["acknowledged_inhibit"] | false;
+    const char* acknowledgedDeviceId =
+        interlock["acknowledged_device_id"] | "";
+
+    const bool acknowledgementMatches =
+        serverAcknowledged &&
+        acknowledgedRequestId != nullptr &&
+        std::strcmp(acknowledgedRequestId, requestId) == 0 &&
+        acknowledgedInhibit == inhibit &&
+        acknowledgedDeviceId != nullptr &&
+        std::strcmp(acknowledgedDeviceId, DEVICE_ID) == 0;
+
+    if (stateChanged || !acknowledgementMatches) {
+        candlingAcknowledgementPending = true;
+    }
+
+    if (acknowledgementRequired != nullptr) {
+        *acknowledgementRequired = candlingAcknowledgementPending;
+    }
+
+    if (stateChanged) {
+        Serial.println();
+        Serial.println("========== CANDLING HEATER INTERLOCK ==========");
+        Serial.print("Request ID: ");
+        Serial.println(requestId);
+        Serial.print("Heater inhibit: ");
+        Serial.println(inhibit ? "ACTIVE" : "RELEASED");
+        Serial.println("Thermostat mode and setpoint remain unchanged.");
+        Serial.println("===============================================");
+    }
+
+    return true;
+}
+
+
 bool applyControlCommandFromResponse(
     const String& response,
-    bool* acknowledgementRequired = nullptr
+    bool* acknowledgementRequired = nullptr,
+    bool* candlingAcknowledgementRequired = nullptr
 ) {
 
     if (acknowledgementRequired != nullptr) {
         *acknowledgementRequired = false;
+    }
+    if (candlingAcknowledgementRequired != nullptr) {
+        *candlingAcknowledgementRequired = false;
     }
 
     StaticJsonDocument<2048> document;
@@ -531,6 +624,14 @@ bool applyControlCommandFromResponse(
 
         return false;
     }
+
+    // Process the independent candling request before validating thermostat
+    // fields. A malformed heater command must never prevent an active inhibit
+    // from being applied.
+    applyCandlingInterlockFromDocument(
+        document,
+        candlingAcknowledgementRequired
+    );
 
     JsonObject command = document["command"].as<JsonObject>();
 
@@ -793,6 +894,8 @@ void printHeaterSimulationStatus(unsigned long currentMillis) {
     );
 
     Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay Output: BENCH ONLY (NO LOAD)" : "Physical Relay Output: DISABLED");
+    Serial.print("Candling Heater Inhibit: ");
+    Serial.println(candlingInterlock.isActive(currentMillis) ? "ACTIVE" : "INACTIVE");
     Serial.println("Actual Heater Feedback: UNKNOWN");
 
     if (HEATER_MAX_SAFE_TEMPERATURE_C <= 0.0f) {
@@ -867,8 +970,13 @@ void updateHeaterController(unsigned long currentMillis) {
             static_cast<uint32_t>(MANUAL_CONTROL_LEASE_MS)
         ) &&
         WiFi.status() == WL_CONNECTED;
+    const bool candlingInhibitActive = candlingInterlock.isActive(
+        static_cast<uint32_t>(currentMillis)
+    );
     const bool benchRequest = RELAY_BENCH_ENABLED && result.commandOn && freshCommand &&
-                              hasFreshValidSensorReading(currentMillis);
+                              hasFreshValidSensorReading(currentMillis) &&
+                              !candlingInhibitActive;
+    heaterOutputCommandOn = benchRequest;
     writeBenchRelay(benchRequest);
     static bool previousBenchRequest = false;
     if (benchRequest != previousBenchRequest) {
@@ -1234,6 +1342,85 @@ bool sendControllerCommandAcknowledgement() {
 }
 
 
+bool sendCandlingInterlockAcknowledgement() {
+
+    if (!candlingAcknowledgementPending || !candlingInterlock.hasRequest()) {
+        return true;
+    }
+
+    if (WiFi.status() != WL_CONNECTED) {
+        return false;
+    }
+
+    String commandUrl = getControllerCommandUrl();
+    const String commandSuffix = "/command";
+    if (commandUrl.length() == 0 || !commandUrl.endsWith(commandSuffix)) {
+        logCommandCommunicationWarning(
+            "Unable to derive candling acknowledgement URL."
+        );
+        return false;
+    }
+
+    commandUrl.remove(commandUrl.length() - commandSuffix.length());
+    commandUrl += "/candling/ack";
+
+    WiFiClient client;
+    HTTPClient http;
+    http.setConnectTimeout(COMMAND_CONNECT_TIMEOUT_MS);
+    http.setTimeout(COMMAND_HTTP_TIMEOUT_MS);
+
+    if (!http.begin(client, commandUrl)) {
+        logCommandCommunicationWarning(
+            "Candling acknowledgement HTTP initialization failed."
+        );
+        return false;
+    }
+
+    http.addHeader("Content-Type", "application/json");
+    http.addHeader(
+        "Authorization",
+        String("Bearer ") + CONTROLLER_API_TOKEN
+    );
+
+    const bool inhibit = candlingInterlock.isActive(
+        static_cast<uint32_t>(millis())
+    );
+
+    String payload;
+    payload.reserve(256);
+    payload += "{\"device_id\":\"";
+    payload += DEVICE_ID;
+    payload += "\",\"request_id\":\"";
+    payload += candlingInterlock.requestId();
+    payload += "\",\"inhibit\":";
+    payload += inhibit ? "true" : "false";
+    payload += ",\"heater_output_command_off\":";
+    payload += heaterOutputCommandOn ? "false" : "true";
+    payload += "}";
+
+    const int httpCode = http.POST(payload);
+    const bool acknowledged = (httpCode == 200);
+
+    if (acknowledged) {
+        candlingAcknowledgementPending = false;
+        Serial.print("Candling interlock acknowledged by Raspberry Pi. State: ");
+        Serial.println(inhibit ? "INHIBITED" : "RELEASED");
+    } else if (httpCode > 0) {
+        logCommandCommunicationWarning(
+            String("Candling acknowledgement rejected. HTTP: ") + String(httpCode)
+        );
+    } else {
+        logCommandCommunicationWarning(
+            String("Candling acknowledgement request failed: ") +
+            http.errorToString(httpCode)
+        );
+    }
+
+    http.end();
+    return acknowledged;
+}
+
+
 bool pollControllerCommand() {
 
     if (WiFi.status() != WL_CONNECTED) {
@@ -1278,6 +1465,7 @@ bool pollControllerCommand() {
     int httpCode = http.GET();
     bool commandAccepted = false;
     bool acknowledgementRequired = false;
+    bool candlingAcknowledgementRequired = false;
 
     if (httpCode == 200) {
 
@@ -1285,13 +1473,13 @@ bool pollControllerCommand() {
 
         commandAccepted = applyControlCommandFromResponse(
             response,
-            &acknowledgementRequired
+            &acknowledgementRequired,
+            &candlingAcknowledgementRequired
         );
 
-        if (commandAccepted) {
-
-            // Evaluate the newly received request before acknowledging it.
-            // Default build remains simulation-only; optional output is bench-only.
+        if (commandAccepted || candlingAcknowledgementRequired) {
+            // Apply both the thermostat update and any heater-output inhibit
+            // before acknowledging either command to the Raspberry Pi.
             updateHeaterController(millis());
         }
 
@@ -1314,6 +1502,10 @@ bool pollControllerCommand() {
 
     if (commandAccepted && acknowledgementRequired) {
         sendControllerCommandAcknowledgement();
+    }
+
+    if (candlingAcknowledgementRequired || candlingAcknowledgementPending) {
+        sendCandlingInterlockAcknowledgement();
     }
 
     return commandAccepted;
@@ -1360,7 +1552,10 @@ void setup() {
     Serial.println("Remote Dashboard Control: ENABLED");
     Serial.println("Heater Simulation: ENABLED");
     Serial.println("Manual Command Lease: 15 seconds; OFF re-arm required after startup, Wi-Fi loss, or expiry");
+    Serial.println("Candling Interlock Lease: 95 seconds; independently expires if polling stops");
     Serial.println(RELAY_BENCH_ENABLED ? "Physical Relay Output: BENCH ONLY (NO LOAD)" : "Physical Relay Output: DISABLED");
+    Serial.print("Candling Heater Inhibit: ");
+    Serial.println(candlingInterlock.isActive(millis()) ? "ACTIVE" : "INACTIVE");
     Serial.println("Actual Heater Feedback: UNKNOWN");
 
     Serial.print("Temporary Simulation Target: ");
@@ -1416,7 +1611,10 @@ void loop() {
     unsigned long currentMillis = millis();
 
     // Maintain WiFi connection; remove bench output immediately on disconnect.
-    if (WiFi.status() != WL_CONNECTED) writeBenchRelay(false);
+    if (WiFi.status() != WL_CONNECTED) {
+        writeBenchRelay(false);
+        heaterOutputCommandOn = false;
+    }
     maintainWiFiConnection();
 
     // Retry SHT45 initialization.
