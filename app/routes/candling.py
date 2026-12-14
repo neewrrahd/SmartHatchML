@@ -196,9 +196,16 @@ def create_session():
             image_path
         )
 
+        message = (
+            "Image processed successfully, but no eggs were detected. "
+            "Check the image framing and tray visibility before trying again."
+            if session.get("status") == "no_detections"
+            else "Candling session created successfully."
+        )
+
         return jsonify({
             "success": True,
-            "message": "Candling session created successfully.",
+            "message": message,
             "session": session
         }), 201
 

@@ -123,3 +123,43 @@ class Config:
             "20"
         )
     )
+
+    # ======================================
+    # CANDLING HARDWARE / ESP32 INTERLOCK
+    # ======================================
+
+    # Keep the physical LED disabled by default. Enable only for a controlled
+    # capture after the MOSFET input polarity and GPIO wiring are verified.
+    CANDLING_LED_ENABLED = os.getenv(
+        "CANDLING_LED_ENABLED",
+        "0"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    CANDLING_LED_GPIO = int(
+        os.getenv("CANDLING_LED_GPIO", "17")
+    )
+
+    CANDLING_LED_ACTIVE_HIGH = os.getenv(
+        "CANDLING_LED_ACTIVE_HIGH",
+        "1"
+    ).strip().lower() in {"1", "true", "yes", "on"}
+
+    CANDLING_LED_WARMUP_SECONDS = float(
+        os.getenv("CANDLING_LED_WARMUP_SECONDS", "0.30")
+    )
+
+    # Candling capture is allowed only with the v2.1-hardened ESP32 build.
+    # Keep this exact version in sync with the ESP32 firmware constant.
+    CANDLING_REQUIRED_FIRMWARE_VERSION = os.getenv(
+        "CANDLING_REQUIRED_FIRMWARE_VERSION",
+        "0.9.1-dev"
+    )
+
+    CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS = float(
+        os.getenv("CANDLING_INTERLOCK_ACK_TIMEOUT_SECONDS", "8")
+    )
+
+    ESP32_DEVICE_ID = os.getenv(
+        "ESP32_DEVICE_ID",
+        "SMARTHATCH_ESP32_001"
+    )

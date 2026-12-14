@@ -55,4 +55,28 @@ def create_app(config_class=Config):
         from database.controller_migration import migrate_controller_setpoint
         migrate_controller_setpoint(db.engine)
 
+        from database.candling_interlock_migration import (
+            migrate_candling_interlock_protocol
+        )
+        migrate_candling_interlock_protocol(db.engine)
+
+        from database.candling_session_migration import (
+            migrate_candling_session_status
+        )
+        migrate_candling_session_status(db.engine)
+
+    # When explicitly enabled, claim the candling GPIO at application startup
+    # and initialize it OFF before any capture request can use it.
+    if app.config.get("CANDLING_LED_ENABLED", False):
+        try:
+            from app.hardware.candling import initialize_candling_led
+            initialize_candling_led(
+                pin=int(app.config.get("CANDLING_LED_GPIO", 17)),
+                active_high=bool(app.config.get("CANDLING_LED_ACTIVE_HIGH", True)),
+            )
+        except Exception:
+            app.logger.exception(
+                "Candling LED GPIO initialization failed; candling capture will remain unavailable."
+            )
+
     return app

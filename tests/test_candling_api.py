@@ -361,7 +361,93 @@ def test_create_candling_session(
 
 
 # ==========================================
-# TEST 2: REJECT MISSING BATCH ID
+# TEST 2: ZERO-DETECTION SESSION
+# ==========================================
+
+def test_zero_detections_creates_no_detections_session(
+    client,
+    mock_pipeline
+):
+
+    batch = create_test_batch(client)
+
+    mock_pipeline([])
+
+    response = upload_candling_image(
+        client,
+        batch["id"]
+    )
+
+    assert response.status_code == 201
+
+    response_data = response.get_json()
+    session = response_data["session"]
+
+    assert "no eggs were detected" in response_data["message"].lower()
+    assert session["detection_count"] == 0
+    assert session["assigned_count"] == 0
+    assert session["detections"] == []
+    assert session["status"] == "no_detections"
+
+    assert session["source_image_url"].endswith(
+        f"/sessions/{session['id']}/images/source"
+    )
+
+    assert session["annotated_image_url"].endswith(
+        f"/sessions/{session['id']}/images/annotated"
+    )
+
+
+# ==========================================
+# TEST 3: NO-DETECTION SESSION CANNOT BE ASSIGNED
+# ==========================================
+
+def test_no_detections_session_rejects_egg_assignment(
+    client,
+    mock_pipeline
+):
+
+    batch = create_test_batch(client)
+
+    session = create_test_session(
+        client,
+        batch["id"],
+        mock_pipeline,
+        detections=[]
+    )
+
+    response = client.post(
+        f"/api/candling/sessions/{session['id']}/assign",
+        json={
+            "assignments": [
+                {
+                    "detection_id": 999,
+                    "egg_id": batch["eggs"][0]["id"]
+                }
+            ]
+        }
+    )
+
+    assert response.status_code == 400
+
+    data = response.get_json()
+
+    assert data["success"] is False
+    assert "no detected eggs" in data["error"].lower()
+
+    session_response = client.get(
+        f"/api/candling/sessions/{session['id']}"
+    )
+
+    assert session_response.status_code == 200
+    assert (
+        session_response.get_json()["session"]["status"]
+        == "no_detections"
+    )
+
+
+# ==========================================
+# TEST 4: REJECT MISSING BATCH ID
 # ==========================================
 
 def test_reject_missing_batch_id(client):
@@ -383,7 +469,7 @@ def test_reject_missing_batch_id(client):
 
 
 # ==========================================
-# TEST 3: REJECT UNSUPPORTED FILE
+# TEST 5: REJECT UNSUPPORTED FILE
 # ==========================================
 
 def test_reject_unsupported_image_extension(client):
@@ -406,7 +492,7 @@ def test_reject_unsupported_image_extension(client):
 
 
 # ==========================================
-# TEST 4: REJECT INVALID IMAGE CONTENT
+# TEST 6: REJECT INVALID IMAGE CONTENT
 # ==========================================
 
 def test_reject_invalid_image_content(client):
@@ -431,7 +517,7 @@ def test_reject_invalid_image_content(client):
 
 
 # ==========================================
-# TEST 5: RETRIEVE CANDLING SESSION
+# TEST 7: RETRIEVE CANDLING SESSION
 # ==========================================
 
 def test_get_candling_session(
@@ -463,7 +549,7 @@ def test_get_candling_session(
 
 
 # ==========================================
-# TEST 6: LIST CANDLING SESSIONS
+# TEST 8: LIST CANDLING SESSIONS
 # ==========================================
 
 def test_list_candling_sessions(
@@ -495,7 +581,7 @@ def test_list_candling_sessions(
 
 
 # ==========================================
-# TEST 7: MANUAL EGG ASSOCIATION
+# TEST 9: MANUAL EGG ASSOCIATION
 # ==========================================
 
 def test_manual_egg_association(
@@ -573,7 +659,7 @@ def test_manual_egg_association(
 
 
 # ==========================================
-# TEST 8: PARTIAL EGG ASSOCIATION
+# TEST 10: PARTIAL EGG ASSOCIATION
 # ==========================================
 
 def test_partial_egg_association(
@@ -615,7 +701,7 @@ def test_partial_egg_association(
 
 
 # ==========================================
-# TEST 9: REJECT DUPLICATE EGG ASSIGNMENT
+# TEST 11: REJECT DUPLICATE EGG ASSIGNMENT
 # ==========================================
 
 def test_reject_duplicate_egg_in_assignment_request(
@@ -660,7 +746,7 @@ def test_reject_duplicate_egg_in_assignment_request(
 
 
 # ==========================================
-# TEST 10: REJECT ALREADY ASSIGNED EGG
+# TEST 12: REJECT ALREADY ASSIGNED EGG
 # ==========================================
 
 def test_reject_egg_already_assigned_in_session(
@@ -710,7 +796,7 @@ def test_reject_egg_already_assigned_in_session(
 
 
 # ==========================================
-# TEST 11: REJECT CROSS-BATCH ASSOCIATION
+# TEST 13: REJECT CROSS-BATCH ASSOCIATION
 # ==========================================
 
 def test_reject_egg_from_another_batch(
@@ -750,7 +836,7 @@ def test_reject_egg_from_another_batch(
 
 
 # ==========================================
-# TEST 12: REJECT NON-INCUBATING EGG
+# TEST 14: REJECT NON-INCUBATING EGG
 # ==========================================
 
 def test_reject_non_incubating_egg(
@@ -793,7 +879,7 @@ def test_reject_non_incubating_egg(
 
 
 # ==========================================
-# TEST 13: LOW-CONFIDENCE MANUAL REVIEW
+# TEST 15: LOW-CONFIDENCE MANUAL REVIEW
 # ==========================================
 
 def test_pending_reviews_only_returns_low_confidence_results(
@@ -849,7 +935,7 @@ def test_pending_reviews_only_returns_low_confidence_results(
 
 
 # ==========================================
-# TEST 14: HUMAN REVIEW PRESERVES ML RESULT
+# TEST 16: HUMAN REVIEW PRESERVES ML RESULT
 # ==========================================
 
 def test_manual_review_preserves_original_prediction(
@@ -938,7 +1024,7 @@ def test_manual_review_preserves_original_prediction(
 
 
 # ==========================================
-# TEST 15: REJECT INVALID REVIEW CLASSIFICATION
+# TEST 17: REJECT INVALID REVIEW CLASSIFICATION
 # ==========================================
 
 def test_reject_invalid_review_classification(
@@ -984,7 +1070,7 @@ def test_reject_invalid_review_classification(
 
 
 # ==========================================
-# TEST 16: RETRIEVE CANDLING IMAGES
+# TEST 18: RETRIEVE CANDLING IMAGES
 # ==========================================
 
 def test_retrieve_candling_images(
@@ -1023,7 +1109,7 @@ def test_retrieve_candling_images(
 
 
 # ==========================================
-# TEST 17: PIPELINE FAILURE
+# TEST 19: PIPELINE FAILURE
 # ==========================================
 
 def test_pipeline_failure_marks_session_failed(

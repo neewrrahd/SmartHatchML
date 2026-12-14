@@ -442,7 +442,11 @@ def create_candling_session(batch_id, image_path):
 
         session.detection_count = len(egg_results)
 
-        session.status = "pending_assignment"
+        session.status = (
+            "pending_assignment"
+            if egg_results
+            else "no_detections"
+        )
 
         db.session.commit()
 
@@ -522,6 +526,15 @@ def assign_detections(session_id, assignments):
     if session.status == "failed":
         raise ValueError(
             "Cannot assign eggs to a failed candling session."
+        )
+
+    if (
+        session.status == "no_detections"
+        or session.detection_count == 0
+        or not session.detections
+    ):
+        raise ValueError(
+            "This candling session has no detected eggs to assign."
         )
 
     detections_by_id = {

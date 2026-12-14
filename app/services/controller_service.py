@@ -2,6 +2,7 @@
 
 import math
 import re
+from uuid import uuid4
 
 from datetime import datetime, timezone
 
@@ -9,6 +10,7 @@ from database.database import db
 from database.models import (
     ControllerTelemetry,
     ControllerControlState,
+    CandlingInterlockState,
 )
 
 
@@ -49,6 +51,16 @@ MIN_MANUAL_TARGET_C = 30.0  # Development range; not validated incubation limits
 MAX_MANUAL_TARGET_C = 38.0
 SAFETY_CUTOFF_C = 39.0
 HYSTERESIS_C = 0.5
+
+# Candling interlock protocol v2 is persistent and latched. It has no
+# time-based expiry: only an explicit, matching release after LED-OFF
+# confirmation may clear an active heater inhibit.
+CANDLING_INTERLOCK_PROTOCOL_VERSION = 2
+CANDLING_INTERLOCK_LEGACY_LEASE_MS = 0
+
+
+class CandlingInterlockBusyError(RuntimeError):
+    """Raised when a previous candling inhibit still requires recovery."""
 
 
 def validate_target_temperature(value):
@@ -460,6 +472,219 @@ def acknowledge_controller_control(
     state.acknowledged_at = datetime.now(timezone.utc)
 
     return True
+
+
+# ==========================================
+# CANDLING HEATER INTERLOCK
+# ==========================================
+
+def _candling_inhibit_is_active(state, now=None):
+    """Return the persistent desired inhibit state.
+
+    ``requested_until`` is retained in the database only for compatibility
+    with older installations. Protocol v2 deliberately ignores it.
+    """
+    return bool(state is not None and state.requested_inhibit)
+
+
+def _clear_candling_acknowledgement(state):
+    state.acknowledged_request_id = None
+    state.acknowledged_revision = None
+    state.acknowledged_inhibit = None
+    state.acknowledged_device_id = None
+    state.heater_output_command_off = None
+    state.acknowledged_at = None
+
+
+def get_candling_interlock_state():
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if state is not None:
+        # Defensive repair for databases created before protocol v2 migration.
+        if not state.request_id:
+            state.request_id = uuid4().hex
+            state.revision = max(1, int(state.revision or 1))
+            # Unknown legacy state is fail-closed until an operator confirms
+            # the candling LED is OFF and explicitly recovers the latch.
+            state.requested_inhibit = True
+            state.requested_until = None
+            _clear_candling_acknowledgement(state)
+            state.updated_at = datetime.now(timezone.utc)
+            db.session.commit()
+        return state
+
+    state = CandlingInterlockState(
+        id=1,
+        request_id=uuid4().hex,
+        # A missing database state is not proof that candling hardware is OFF.
+        # Start latched and require explicit operator recovery.
+        requested_inhibit=True,
+        requested_until=None,
+        revision=1,
+        updated_at=datetime.now(timezone.utc),
+    )
+    db.session.add(state)
+    try:
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        state = CandlingInterlockState.query.filter_by(id=1).first()
+        if state is None:
+            raise
+    return state
+
+
+def serialize_candling_interlock_state(state):
+    if state is None:
+        return None
+
+    active = _candling_inhibit_is_active(state)
+    revision = int(state.revision or 1)
+    acknowledged = (
+        state.request_id is not None
+        and state.acknowledged_request_id == state.request_id
+        and state.acknowledged_revision == revision
+        and state.acknowledged_inhibit is active
+        and state.acknowledged_device_id is not None
+        # Both inhibit and release acknowledgements must confirm that the
+        # ESP32 output command is OFF before the server records authorization.
+        and state.heater_output_command_off is True
+    )
+
+    return {
+        "protocol_version": CANDLING_INTERLOCK_PROTOCOL_VERSION,
+        "request_id": state.request_id,
+        "revision": revision,
+        "inhibit": active,
+        # Explicitly zero: protocol v2 does not expire an active inhibit.
+        # Legacy firmware rejects this value, preventing silent fallback to
+        # its old time-limited behavior.
+        "lease_ms": CANDLING_INTERLOCK_LEGACY_LEASE_MS,
+        "acknowledged": acknowledged,
+        "acknowledged_request_id": state.acknowledged_request_id,
+        "acknowledged_revision": state.acknowledged_revision,
+        "acknowledged_inhibit": state.acknowledged_inhibit,
+        "acknowledged_device_id": state.acknowledged_device_id,
+        "heater_output_command_off": state.heater_output_command_off,
+        # Kept as a null compatibility field; protocol v2 does not use it.
+        "requested_until": None,
+        "updated_at": normalize_timestamp(state.updated_at),
+        "acknowledged_at": (
+            normalize_timestamp(state.acknowledged_at)
+            if state.acknowledged_at is not None else None
+        ),
+    }
+
+
+def request_candling_heater_inhibit():
+    """Create a new persistent heater inhibit for one candling operation."""
+    state = get_candling_interlock_state()
+
+    if state.requested_inhibit:
+        raise CandlingInterlockBusyError(
+            "A previous candling heater inhibit is still active. "
+            "Verify the candling LEDs are physically OFF and recover the "
+            "existing interlock before starting another capture."
+        )
+
+    revision = int(state.revision or 1)
+    if revision >= 0xFFFFFFFF:
+        raise RuntimeError("Candling interlock revision limit reached.")
+
+    now = datetime.now(timezone.utc)
+    state.request_id = uuid4().hex
+    state.revision = revision + 1
+    state.requested_inhibit = True
+    state.requested_until = None
+    _clear_candling_acknowledgement(state)
+    state.updated_at = now
+    db.session.commit()
+    return state
+
+
+def release_candling_heater_inhibit(request_id, *, led_off_command_confirmed=False):
+    """Request release only after the caller has confirmed the LED output OFF.
+
+    Returns the updated state (including its new revision), or False when the
+    request ID is no longer current. An active latch is never cleared merely
+    because a lease or process timeout elapsed.
+    """
+    state = get_candling_interlock_state()
+    if not isinstance(request_id, str) or state.request_id != request_id:
+        return False
+
+    if state.requested_inhibit:
+        if led_off_command_confirmed is not True:
+            raise ValueError(
+                "The candling LED must be confirmed OFF before releasing "
+                "the heater interlock."
+            )
+
+        revision = int(state.revision or 1)
+        if revision >= 0xFFFFFFFF:
+            raise RuntimeError("Candling interlock revision limit reached.")
+
+        state.requested_inhibit = False
+        state.requested_until = None
+        state.revision = revision + 1
+        _clear_candling_acknowledgement(state)
+        state.updated_at = datetime.now(timezone.utc)
+        db.session.commit()
+
+    return state
+
+
+def acknowledge_candling_interlock(
+    device_id,
+    request_id,
+    revision,
+    inhibit,
+    heater_output_command_off
+):
+    """Accept only an acknowledgement for the exact current protocol state."""
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if (
+        state is None
+        or state.request_id != request_id
+        or int(state.revision or 1) != revision
+    ):
+        return False
+
+    expected_inhibit = _candling_inhibit_is_active(state)
+    if expected_inhibit is not inhibit:
+        return False
+
+    # The output gate is closed while either an inhibit or a release revision
+    # is awaiting acknowledgement. Require OFF for both transitions so a
+    # malformed/stale client cannot authorize a release while reporting ON.
+    if heater_output_command_off is not True:
+        return False
+
+    state.acknowledged_request_id = request_id
+    state.acknowledged_revision = revision
+    state.acknowledged_inhibit = inhibit
+    state.acknowledged_device_id = device_id
+    state.heater_output_command_off = heater_output_command_off
+    state.acknowledged_at = datetime.now(timezone.utc)
+    db.session.commit()
+    return True
+
+
+def candling_interlock_acknowledged(request_id, revision, inhibit, device_id):
+    state = CandlingInterlockState.query.filter_by(id=1).first()
+    if (
+        state is None
+        or state.request_id != request_id
+        or int(state.revision or 1) != revision
+    ):
+        return False
+
+    serialized = serialize_candling_interlock_state(state)
+    return bool(
+        serialized
+        and serialized["inhibit"] is inhibit
+        and serialized["acknowledged"]
+        and state.acknowledged_device_id == device_id
+    )
 
 
 # ==========================================

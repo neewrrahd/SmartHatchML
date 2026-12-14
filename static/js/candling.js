@@ -47,6 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
         annotatedCard: $("candling-annotated-card"),
         annotatedImage: $("candling-annotated-image"),
         detectionList: $("candling-detection-list"),
+        detectionHelp: $("candling-detection-help"),
         assignmentProgress: $("candling-assignment-progress"),
         assignmentFooter: $("candling-assignment-footer"),
         saveAssignmentsButton: $("candling-save-assignments"),
@@ -140,8 +141,41 @@ document.addEventListener("DOMContentLoaded", () => {
             pending_assignment: "Pending assignment",
             partially_assigned: "Partially assigned",
             assigned: "Assigned",
-            failed: "Failed"
+            failed: "Failed",
+            no_detections: "No eggs detected"
         })[status] || "Unknown status";
+    }
+
+    function sessionStatusBadgeClass(status) {
+        return ({
+            assigned: "status-success",
+            failed: "status-removed",
+            no_detections: "status-unknown"
+        })[status] || "status-pending";
+    }
+
+    function sessionHistoryStatusClass(status) {
+        return status === "no_detections"
+            ? "status-unknown"
+            : status;
+    }
+
+    function sessionAssignmentSummary(session) {
+        if (session.status === "failed") {
+            return "Processing failed";
+        }
+
+        if (
+            session.status === "no_detections" ||
+            safeNumber(session.detection_count) === 0
+        ) {
+            return "No eggs detected";
+        }
+
+        return (
+            `${safeNumber(session.assigned_count)} / ` +
+            `${safeNumber(session.detection_count)} assigned`
+        );
     }
 
     function setFeedback(message, type = "info") {
@@ -398,10 +432,10 @@ document.addEventListener("DOMContentLoaded", () => {
                         <small>${escapeHTML(formatDateTime(session.created_at))}</small>
                     </span>
                     <span class="candling-session-item-meta">
-                        <span class="candling-status ${escapeHTML(session.status)}">
+                        <span class="candling-status ${escapeHTML(sessionHistoryStatusClass(session.status))}">
                             ${escapeHTML(sessionStatusLabel(session.status))}
                         </span>
-                        <small>${safeNumber(session.assigned_count)} / ${safeNumber(session.detection_count)} assigned</small>
+                        <small>${escapeHTML(sessionAssignmentSummary(session))}</small>
                     </span>
                 </button>`;
         }).join("");
@@ -548,7 +582,7 @@ document.addEventListener("DOMContentLoaded", () => {
             elements.sessionStatus.textContent =
                 sessionStatusLabel(session.status);
             elements.sessionStatus.className =
-                `status-badge ${session.status === "assigned" ? "status-success" : session.status === "failed" ? "status-removed" : "status-pending"}`;
+                `status-badge ${sessionStatusBadgeClass(session.status)}`;
         }
 
         const detections = Array.isArray(session.detections)
@@ -580,8 +614,24 @@ document.addEventListener("DOMContentLoaded", () => {
         );
 
         if (elements.assignmentProgress) {
-            elements.assignmentProgress.textContent =
-                `${assignedCount} / ${detections.length} assigned`;
+            elements.assignmentProgress.textContent = detections.length
+                ? `${assignedCount} / ${detections.length} assigned`
+                : session.status === "failed"
+                    ? "Unavailable"
+                    : "No eggs to assign";
+        }
+
+        if (elements.detectionHelp) {
+            if (detections.length) {
+                elements.detectionHelp.textContent =
+                    "Match each detected egg to its physical tray position.";
+            } else if (session.status === "failed") {
+                elements.detectionHelp.textContent =
+                    "The candling analysis did not complete successfully. No egg assignments are available.";
+            } else {
+                elements.detectionHelp.textContent =
+                    "The image was processed, but no eggs were detected. Check that the egg tray is clearly visible in the image before another capture.";
+            }
         }
 
         renderDetectionCards(detections);
@@ -657,10 +707,16 @@ document.addEventListener("DOMContentLoaded", () => {
         if (!elements.detectionList) return;
 
         if (!detections.length) {
+            const processingFailed =
+                state.currentSession?.status === "failed";
+
             elements.detectionList.innerHTML = `
                 <div class="empty-state compact-empty">
-                    <h4>No eggs detected</h4>
-                    <p>The current image produced no egg detections. Check the image and lighting before trying another session.</p>
+                    <div class="empty-state-icon">${processingFailed ? "!" : "◌"}</div>
+                    <h4>${processingFailed ? "Candling analysis failed" : "No eggs detected"}</h4>
+                    <p>${processingFailed
+                        ? "The processing pipeline did not complete successfully. Check the application logs before retrying this image."
+                        : "The image was processed successfully, but the model did not identify any eggs. Verify that the egg tray is visible and properly framed before capturing another image."}</p>
                 </div>`;
 
             if (elements.assignmentFooter) {
@@ -1191,9 +1247,16 @@ document.addEventListener("DOMContentLoaded", () => {
                 loadReviews()
             ]);
 
+            const noDetections =
+                data.session?.status === "no_detections";
+
             setFeedback(
-                data.message || "Candling session created successfully.",
-                "success"
+                data.message || (
+                    noDetections
+                        ? "Image processed successfully, but no eggs were detected."
+                        : "Candling session created successfully."
+                ),
+                noDetections ? "info" : "success"
             );
 
         } catch (error) {

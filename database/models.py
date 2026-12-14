@@ -286,7 +286,7 @@ class CandlingSession(db.Model):
         CheckConstraint(
             "status IN "
             "('pending_assignment', 'partially_assigned', "
-            "'assigned', 'failed')",
+            "'assigned', 'failed', 'no_detections')",
             name="check_candling_session_status"
         ),
         CheckConstraint(
@@ -682,5 +682,102 @@ class ControllerControlState(db.Model):
             "acknowledged_manual_command IS NULL OR "
             "acknowledged_manual_command IN ('on', 'off')",
             name="check_controller_acknowledged_manual_command"
+        ),
+    )
+
+
+# ==========================================
+# TEMPORARY CANDLING HEATER INTERLOCK
+# ==========================================
+
+class CandlingInterlockState(db.Model):
+    """Persistent desired and acknowledged ESP32 candling-inhibit state.
+
+    Protocol v2 uses a monotonically increasing revision and a latched inhibit.
+    ``requested_until`` remains nullable for compatibility with old databases,
+    but is no longer used to expire a safety inhibit.
+    """
+
+    __tablename__ = "candling_interlock_state"
+
+    id = db.Column(db.Integer, primary_key=True)
+
+    request_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    revision = db.Column(
+        db.Integer,
+        nullable=False,
+        default=1,
+        server_default="1"
+    )
+
+    requested_inhibit = db.Column(
+        db.Boolean,
+        nullable=False,
+        default=False,
+        server_default="0"
+    )
+
+    requested_until = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    acknowledged_request_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    acknowledged_revision = db.Column(
+        db.Integer,
+        nullable=True
+    )
+
+    acknowledged_inhibit = db.Column(
+        db.Boolean,
+        nullable=True
+    )
+
+    acknowledged_device_id = db.Column(
+        db.String(64),
+        nullable=True
+    )
+
+    heater_output_command_off = db.Column(
+        db.Boolean,
+        nullable=True
+    )
+
+    updated_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    acknowledged_at = db.Column(
+        db.DateTime(timezone=True),
+        nullable=True
+    )
+
+    __table_args__ = (
+        CheckConstraint(
+            "request_id IS NULL OR length(request_id) BETWEEN 1 AND 64",
+            name="check_candling_interlock_request_id"
+        ),
+        CheckConstraint(
+            "acknowledged_request_id IS NULL OR "
+            "length(acknowledged_request_id) BETWEEN 1 AND 64",
+            name="check_candling_interlock_ack_request_id"
+        ),
+        CheckConstraint(
+            "revision >= 1",
+            name="check_candling_interlock_revision"
+        ),
+        CheckConstraint(
+            "acknowledged_revision IS NULL OR acknowledged_revision >= 1",
+            name="check_candling_interlock_ack_revision"
         ),
     )

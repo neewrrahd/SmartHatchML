@@ -1,6 +1,7 @@
 """ESP32 controller telemetry API."""
 
 import logging
+import re
 
 from secrets import compare_digest
 from urllib.parse import urlsplit
@@ -26,6 +27,9 @@ from app.services.controller_service import (
     get_controller_control_state,
     serialize_controller_control_state,
     update_controller_control_state,
+    get_candling_interlock_state,
+    serialize_candling_interlock_state,
+    acknowledge_candling_interlock,
 )
 
 
@@ -156,6 +160,9 @@ def receive_telemetry():
             # the same response, avoiding a second HTTP polling request.
             "command": serialize_controller_control_state(
                 get_controller_control_state()
+            ),
+            "candling_interlock": serialize_candling_interlock_state(
+                get_candling_interlock_state()
             )
 
         }), 201
@@ -215,6 +222,9 @@ def poll_esp32_controller_command():
         response = jsonify({
             "success": True,
             "command": serialize_controller_control_state(state),
+            "candling_interlock": serialize_candling_interlock_state(
+                get_candling_interlock_state()
+            ),
         })
 
         response.headers["Cache-Control"] = (
@@ -391,6 +401,128 @@ def acknowledge_esp32_controller_command():
             "message": (
                 "Unable to record heater command acknowledgement."
             )
+        }), 500
+
+
+# ==========================================================
+# CANDLING HEATER-INTERLOCK ACKNOWLEDGEMENT
+# ==========================================================
+
+@controller_bp.route(
+    "/api/controller/candling/ack",
+    methods=["POST"]
+)
+def acknowledge_esp32_candling_interlock():
+    """Record the ESP32's applied/released candling heater-inhibit state."""
+
+    authentication = get_authentication_status()
+    if authentication == "not_configured":
+        return jsonify({
+            "success": False,
+            "message": "Controller API authentication is not configured."
+        }), 503
+
+    if authentication != "valid":
+        return jsonify({
+            "success": False,
+            "message": "Unauthorized controller request."
+        }), 401
+
+    payload = request.get_json(silent=True)
+    if not isinstance(payload, dict):
+        return jsonify({
+            "success": False,
+            "message": "A valid JSON object is required."
+        }), 400
+
+    device_id = payload.get("device_id")
+    request_id = payload.get("request_id")
+    revision = payload.get("revision")
+    inhibit = payload.get("inhibit")
+    output_off = payload.get("heater_output_command_off")
+
+    if not isinstance(device_id, str) or not DEVICE_ID_PATTERN.fullmatch(device_id.strip()):
+        return jsonify({
+            "success": False,
+            "message": "Invalid device_id."
+        }), 400
+    device_id = device_id.strip()
+
+    expected_device_id = current_app.config.get(
+        "ESP32_DEVICE_ID",
+        "SMARTHATCH_ESP32_001"
+    )
+    if device_id != expected_device_id:
+        return jsonify({
+            "success": False,
+            "message": "Acknowledgement came from an unexpected ESP32 device."
+        }), 403
+
+    if not isinstance(request_id, str) or re.fullmatch(r"[a-f0-9]{32}", request_id) is None:
+        return jsonify({
+            "success": False,
+            "message": "request_id must be a 32-character hexadecimal identifier."
+        }), 400
+
+    if (
+        isinstance(revision, bool)
+        or not isinstance(revision, int)
+        or revision < 1
+    ):
+        return jsonify({
+            "success": False,
+            "message": "revision must be a positive integer."
+        }), 400
+
+    if type(inhibit) is not bool:
+        return jsonify({
+            "success": False,
+            "message": "inhibit must be a Boolean."
+        }), 400
+
+    if type(output_off) is not bool:
+        return jsonify({
+            "success": False,
+            "message": "heater_output_command_off must be a Boolean."
+        }), 400
+
+    try:
+        accepted = acknowledge_candling_interlock(
+            device_id=device_id,
+            request_id=request_id,
+            revision=revision,
+            inhibit=inhibit,
+            heater_output_command_off=output_off,
+        )
+
+        if not accepted:
+            db.session.rollback()
+            return jsonify({
+                "success": False,
+                "acknowledged": False,
+                "message": (
+                    "The candling request revision is outdated or the "
+                    "heater output has not been confirmed OFF."
+                ),
+                "candling_interlock": serialize_candling_interlock_state(
+                    get_candling_interlock_state()
+                ),
+            }), 409
+
+        state = get_candling_interlock_state()
+        return jsonify({
+            "success": True,
+            "acknowledged": True,
+            "message": "ESP32 candling interlock acknowledgement recorded.",
+            "candling_interlock": serialize_candling_interlock_state(state),
+        }), 200
+
+    except Exception:
+        db.session.rollback()
+        logger.exception("Unable to record ESP32 candling interlock acknowledgement.")
+        return jsonify({
+            "success": False,
+            "message": "Unable to record candling interlock acknowledgement."
         }), 500
 
 
